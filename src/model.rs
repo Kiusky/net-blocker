@@ -20,14 +20,12 @@ pub struct ProcInfo {
 pub struct ServiceInfo {
     pub name: String,
     pub display_name: String,
-    /// 0 = serviço parado (aparece na lista com 0 processos).
+
     pub pid: u32,
-    /// Caminho do exe do serviço (QueryServiceConfig), quando deu para ler.
+
     pub binary_path: Option<String>,
 }
 
-/// Programa conhecido fora de execução: instalado (descoberto no Menu
-/// Iniciar/registro) ou já aberto uma vez (guardado na configuração).
 #[derive(Clone, Debug)]
 pub struct CatalogApp {
     pub name: String,
@@ -49,8 +47,7 @@ pub struct AppGroup {
     pub procs: Vec<ProcRow>,
     pub is_service: bool,
     pub added_path: Option<String>,
-    /// Exe principal do grupo (instalado/conhecido/serviço/raiz em execução),
-    /// para busca e para a futura regra. Grupo sem processo = fechado/parado.
+
     pub exe_path: Option<String>,
 }
 
@@ -59,25 +56,19 @@ impl AppGroup {
         !self.procs.is_empty()
     }
 
-    /// Só expande quem tem processo para mostrar. Item fechado/parado
-    /// (0 processos) não tem setinha nem ação de expandir.
     pub fn can_expand(&self) -> bool {
         !self.procs.is_empty()
     }
 }
 
-/// Fecha sozinho item expandido que ficou sem processos na atualização,
-/// para não deixar expansão vazia na lista.
 pub fn prune_expanded(expanded: &mut HashSet<String>, groups: &[AppGroup]) {
     expanded.retain(|key| groups.iter().any(|g| &g.key == key && g.can_expand()));
 }
 
-/// Texto normalizado para a busca: minúsculas e sem acento, para achar
-/// "cliente dns" digitando "DNS", "padrao" achando "Padrão" e vice-versa.
 pub fn normalize_search(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
-        // Marcas combinantes (acento separado da letra) somem.
+
         if ('\u{0300}'..='\u{036f}').contains(&c) {
             continue;
         }
@@ -101,9 +92,6 @@ pub fn normalize_search(s: &str) -> String {
     out
 }
 
-/// Um grupo aparece na busca se o texto casar com o nome do aplicativo,
-/// do serviço (nome de exibição ou nome interno) ou do exe de algum
-/// processo filho — neste caso o aplicativo pai aparece na lista.
 pub fn group_matches(group: &AppGroup, query: &str) -> bool {
     let q = normalize_search(query.trim());
     if q.is_empty() {
@@ -135,7 +123,6 @@ pub fn group_matches(group: &AppGroup, query: &str) -> bool {
         .any(|p| normalize_search(&p.exe_name).contains(&q))
 }
 
-/// Índices dos grupos visíveis para o texto buscado (vazio = todos).
 pub fn visible_group_indices(groups: &[AppGroup], query: &str) -> Vec<usize> {
     groups
         .iter()
@@ -181,7 +168,6 @@ fn clean_friendly(f: &Option<String>) -> Option<String> {
     Some(s)
 }
 
-/// Expande %VAR% usando o resolvedor dado (ambiente no Windows, mapa no teste).
 pub fn expand_env(s: &str, lookup: &dyn Fn(&str) -> Option<String>) -> String {
     let mut out = String::with_capacity(s.len());
     let mut rest = s;
@@ -211,8 +197,6 @@ pub fn expand_env(s: &str, lookup: &dyn Fn(&str) -> Option<String>) -> String {
     out
 }
 
-/// Extrai o exe de um lpBinaryPathName de serviço, que pode vir com aspas,
-/// argumentos ("svchost.exe -k netsvcs"), %SystemRoot% ou \SystemRoot\...
 pub fn parse_service_binary_path(raw: &str, system_root: &str) -> Option<String> {
     let mut s = raw.trim().to_string();
     if let Some(rest) = s.strip_prefix(r"\??\") {
@@ -225,7 +209,7 @@ pub fn parse_service_binary_path(raw: &str, system_root: &str) -> Option<String>
     let path = if let Some(rest) = s.strip_prefix('"') {
         rest.split('"').next().unwrap_or("").to_string()
     } else {
-        // Sem aspas: o exe termina no primeiro ".exe" (o resto é argumento).
+
         match s.to_lowercase().find(".exe") {
             Some(i) => s[..i + 4].to_string(),
             None => s.split_whitespace().next().unwrap_or("").to_string(),
@@ -239,8 +223,6 @@ pub fn parse_service_binary_path(raw: &str, system_root: &str) -> Option<String>
     }
 }
 
-/// Lixo óbvio que não é programa para bloquear: desinstaladores e afins.
-/// Documentos, pastas e URLs já caem fora por não apontarem para um exe.
 pub fn is_junk_entry(name: &str, exe_path: &str) -> bool {
     let n = normalize_search(name);
     let stem_norm = normalize_search(&stem(exe_path));
@@ -256,8 +238,6 @@ pub fn is_junk_entry(name: &str, exe_path: &str) -> bool {
     false
 }
 
-/// Deduplica o catálogo pelo caminho do exe normalizado, mantendo a
-/// primeira ocorrência (quem chama põe a fonte preferida primeiro).
 pub fn dedupe_catalog(apps: Vec<CatalogApp>) -> Vec<CatalogApp> {
     let mut seen: HashSet<String> = HashSet::new();
     let mut out = Vec::new();
@@ -300,10 +280,6 @@ fn read_cwstr(b: &[u8], off: usize) -> Option<String> {
     Some(String::from_utf16_lossy(&units))
 }
 
-/// Alvo de um atalho .lnk lido direto do arquivo (sem COM e sem disparar
-/// reparo de atalho MSI): LinkInfo LocalBasePath + CommonPathSuffix,
-/// preferindo as versões Unicode quando o cabeçalho as traz. Atalho sem
-/// LinkInfo (anunciado/MSI, só IDList) devolve None.
 pub fn parse_lnk_target(b: &[u8]) -> Option<String> {
     if b.len() < 76 || read_u32le(b, 0)? != 0x4C {
         return None;
@@ -311,12 +287,12 @@ pub fn parse_lnk_target(b: &[u8]) -> Option<String> {
     let flags = read_u32le(b, 20)?;
     let mut off = 76usize;
     if flags & 0x1 != 0 {
-        // LinkTargetIDList: tamanho u16 + conteúdo.
+
         let size = read_u16le(b, off)? as usize;
         off += 2 + size;
     }
     if flags & 0x2 == 0 {
-        return None; // sem LinkInfo
+        return None;
     }
     let info_size = read_u32le(b, off)? as usize;
     let header_size = read_u32le(b, off + 4)? as usize;
@@ -325,7 +301,7 @@ pub fn parse_lnk_target(b: &[u8]) -> Option<String> {
     }
     let info_flags = read_u32le(b, off + 8)?;
     if info_flags & 0x1 == 0 {
-        return None; // sem volume local
+        return None;
     }
     let base_off = read_u32le(b, off + 16)? as usize;
     let suffix_off = read_u32le(b, off + 24)? as usize;
@@ -387,8 +363,7 @@ fn folders_related(a: &str, b: &str) -> bool {
         return true;
     }
     let (short, long) = if a.len() < b.len() { (a, b) } else { (b, a) };
-    // Ancestor folder, but not too shallow (avoid merging everything under
-    // C:\Windows or C:\Program Files).
+
     long.starts_with(short)
         && long.as_bytes().get(short.len()) == Some(&b'\\')
         && short.matches('\\').count() >= 2
@@ -406,7 +381,7 @@ fn should_merge(parent: &ProcInfo, child: &ProcInfo) -> bool {
         if folders_related(&parent_dir(pp), &parent_dir(cp)) {
             return true;
         }
-        // Same exe name spawned by itself (renderers, workers).
+
         if parent.exe_name.eq_ignore_ascii_case(&child.exe_name) {
             return true;
         }
@@ -414,12 +389,6 @@ fn should_merge(parent: &ProcInfo, child: &ProcInfo) -> bool {
     false
 }
 
-/// Agrupa os processos em aplicativos e funde com o que não está aberto:
-/// um item por serviço (rodando ou parado), programas instalados/conhecidos
-/// fechados e os adicionados à mão — todos com 0 processos e em cinza na
-/// janela. Quando um fechado abre, os processos entram no mesmo item, sem
-/// duplicar, e a escolha guardada continua valendo (mesma chave).
-/// `catalog` já vem deduplicado (instalados primeiro, depois conhecidos).
 pub fn group_processes(
     procs: &[ProcInfo],
     services: &[ServiceInfo],
@@ -429,7 +398,6 @@ pub fn group_processes(
     let by_pid: HashMap<u32, usize> = procs.iter().enumerate().map(|(i, p)| (p.pid, i)).collect();
     let service_pids: HashSet<u32> = services.iter().map(|s| s.pid).filter(|&p| p != 0).collect();
 
-    // Generic (non-service) processes.
     let generic: Vec<usize> = procs
         .iter()
         .enumerate()
@@ -474,8 +442,7 @@ pub fn group_processes(
     let mut groups: Vec<AppGroup> = Vec::new();
 
     for members in buckets.values() {
-        // Root of the group: member whose parent is outside the group,
-        // preferring the lowest pid among those.
+
         let member_set: HashSet<u32> = members.iter().map(|&i| procs[i].pid).collect();
         let root_idx = members
             .iter()
@@ -485,7 +452,6 @@ pub fn group_processes(
             .unwrap_or(members[0]);
         let root = &procs[root_idx];
 
-        // Does this group belong to a manually added exe?
         let mut added_match: Option<usize> = None;
         for &i in members {
             if let Some(path) = &procs[i].path {
@@ -496,8 +462,6 @@ pub fn group_processes(
             }
         }
 
-        // Ou a um programa do catálogo (instalado/conhecido)? A raiz tem
-        // preferência; qualquer processo do grupo também casa.
         let mut catalog_match: Option<usize> = None;
         if added_match.is_none() {
             let mut ordered: Vec<usize> = vec![root_idx];
@@ -514,7 +478,7 @@ pub fn group_processes(
 
         let (display_name, key, exe_path) = if let Some(ai) = added_match {
             used_added.insert(ai);
-            // O catálogo com o mesmo exe não duplica o adicionado.
+
             if let Some(&ci) = catalog_by_path.get(&added_norm[ai]) {
                 used_catalog.insert(ci);
             }
@@ -526,8 +490,7 @@ pub fn group_processes(
         } else if let Some(ci) = catalog_match {
             used_catalog.insert(ci);
             let cat = &catalog[ci];
-            // Nome e chave iguais aos do item fechado: a escolha feita com
-            // ele fechado continua valendo quando ele abre, e vice-versa.
+
             (
                 cat.name.clone(),
                 format!("app:{}|{}", parent_dir(&cat.exe_path), cat.name.to_lowercase()),
@@ -537,9 +500,7 @@ pub fn group_processes(
             let display_name =
                 clean_friendly(&root.friendly).unwrap_or_else(|| stem(&root.exe_name));
             let key = if let Some(path) = &root.path {
-                // Folder + display name keeps the key stable when the root
-                // process exits but children remain — and matches the key
-                // of the known entry stored for when it closes.
+
                 format!("app:{}|{}", parent_dir(path), display_name.to_lowercase())
             } else {
                 format!("app:{}|{}", root.exe_name.to_lowercase(), display_name.to_lowercase())
@@ -579,9 +540,6 @@ pub fn group_processes(
         });
     }
 
-    // Todos os serviços, rodando ou parados: um item cada, processo embaixo
-    // quando rodando, 0 processos quando parado. Ao ligar, a contagem
-    // aparece neste mesmo item.
     for svc in services {
         let rows = if svc.pid == 0 {
             Vec::new()
@@ -613,8 +571,6 @@ pub fn group_processes(
         });
     }
 
-    // Instalados/conhecidos fechados: 0 processos. O que já casou com um
-    // grupo rodando, com um adicionado ou com o exe de um serviço não duplica.
     for (ci, cat) in catalog.iter().enumerate() {
         let norm = normalize_path(&cat.exe_path);
         if used_catalog.contains(&ci)
@@ -633,7 +589,6 @@ pub fn group_processes(
         });
     }
 
-    // Added programs that are not running stay with 0 processes.
     for (ai, path) in added.iter().enumerate() {
         if !used_added.contains(&ai) {
             groups.push(AppGroup {
@@ -656,10 +611,6 @@ pub fn group_processes(
     groups
 }
 
-/// Programas em execução que devem ficar guardados na lista quando
-/// fecharem: grupos com exe conhecido fora das pastas do Windows (os
-/// componentes do sistema já aparecem como serviço ou enquanto rodam) e
-/// fora de pastas temporárias e de desinstaladores.
 pub fn known_from_groups(groups: &[AppGroup]) -> Vec<CatalogApp> {
     let mut out = Vec::new();
     for g in groups {
@@ -737,7 +688,7 @@ mod tests {
         assert_eq!(svc.display_name, "Microsoft Cross Device Service");
         assert_eq!(svc.procs.len(), 1);
         assert_eq!(svc.procs[0].pid, 13880);
-        // The service process must not also appear as a generic app.
+
         assert!(!groups.iter().any(|g| !g.is_service && g.procs.iter().any(|p| p.pid == 13880)));
     }
 
@@ -752,18 +703,16 @@ mod tests {
 
     #[test]
     fn zero_processes_cannot_expand_and_expansion_closes_itself() {
-        // Fechado (0 processos): sem setinha/expansão.
+
         let added = vec![r"C:\Games\MeuJogo\jogo.exe".to_string()];
         let closed = group_processes(&[], &[], &added, &[]);
         assert!(!closed[0].can_expand());
 
-        // Com processo: expande normalmente.
         let procs = vec![proc(500, 50, "jogo.exe", Some(r"C:\Games\MeuJogo\jogo.exe"), Some("Meu Jogo"))];
         let running = group_processes(&procs, &[], &added, &[]);
         assert!(running[0].can_expand());
         assert_eq!(running[0].key, closed[0].key);
 
-        // Expandido que ficou sem processos fecha sozinho na atualização.
         let mut expanded: HashSet<String> = [running[0].key.clone()].into_iter().collect();
         prune_expanded(&mut expanded, &running);
         assert!(expanded.contains(&running[0].key));
@@ -878,7 +827,6 @@ mod tests {
         assert!(!groups[0].is_running());
         let closed_key = groups[0].key.clone();
 
-        // Ligou: mesmo item, mesma chave (escolha preservada), contagem 1.
         let procs = vec![proc(900, 4, "svchost.exe", Some(r"C:\Windows\System32\svchost.exe"), None)];
         let services = vec![svc("BITS", "Serviço de Transferência Inteligente", 900, Some(r"C:\Windows\System32\svchost.exe"))];
         let groups = group_processes(&procs, &services, &[], &[]);
@@ -951,7 +899,6 @@ mod tests {
         assert_eq!(known.len(), 1);
         assert_eq!(known[0].name, "Firefox");
 
-        // Fechou: o conhecido volta como item fechado com a mesma chave.
         let running_key = groups.iter().find(|g| g.display_name == "Firefox").unwrap().key.clone();
         let groups = group_processes(&[], &[], &[], &known);
         assert_eq!(groups.len(), 1);
@@ -986,10 +933,10 @@ mod tests {
     }
 
     fn make_lnk(base: &str, suffix: &str, unicode: bool) -> Vec<u8> {
-        // ShellLinkHeader mínimo + LinkInfo com LocalBasePath(+Unicode).
+
         let mut b = vec![0u8; 76];
         b[0..4].copy_from_slice(&0x4Cu32.to_le_bytes());
-        b[20..24].copy_from_slice(&0x2u32.to_le_bytes()); // HasLinkInfo
+        b[20..24].copy_from_slice(&0x2u32.to_le_bytes());
         let header_size: u32 = if unicode { 0x24 } else { 0x1C };
         let mut info = vec![0u8; header_size as usize];
         let base_ansi = format!("{base}\0").into_bytes();
@@ -1013,7 +960,7 @@ mod tests {
         let info_size = header_size + extra.len() as u32;
         info[0..4].copy_from_slice(&info_size.to_le_bytes());
         info[4..8].copy_from_slice(&header_size.to_le_bytes());
-        info[8..12].copy_from_slice(&1u32.to_le_bytes()); // VolumeIDAndLocalBasePath
+        info[8..12].copy_from_slice(&1u32.to_le_bytes());
         info[16..20].copy_from_slice(&base_off.to_le_bytes());
         info[24..28].copy_from_slice(&suffix_off.to_le_bytes());
         if unicode {
@@ -1031,7 +978,7 @@ mod tests {
         assert_eq!(parse_lnk_target(&lnk).as_deref(), Some(r"C:\Program Files\Mozilla Firefox\firefox.exe"));
         let lnk = make_lnk(r"C:\Users\K\Aplicação", "app.exe", true);
         assert_eq!(parse_lnk_target(&lnk).as_deref(), Some(r"C:\Users\K\Aplicação\app.exe"));
-        // Atalho para documento não entra.
+
         let lnk = make_lnk(r"C:\Users\K", "manual.pdf", false);
         assert_eq!(parse_lnk_target(&lnk), None);
         assert_eq!(parse_lnk_target(&[0u8; 10]), None);

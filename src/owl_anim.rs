@@ -1,10 +1,3 @@
-//! Corujinha animada do rodapé: 60 quadros de um loop de 4 s em
-//! 228x270 (bem acima do tamanho exibido), embutidos em formato compacto
-//! próprio (quadro base em RLE + diferença de cada quadro para o anterior;
-//! o corpo fica parado, então é leve). Pixels BGRA pré-multiplicados; o quadro é
-//! reduzido para o tamanho exato da tela com média de área (downscale_box)
-//! e desenhado 1:1, sem o serrilhado da redução do AlphaBlend.
-
 const DATA: &[u8] = include_bytes!("../resources/owl-anim.bin");
 
 pub struct OwlAnim {
@@ -33,7 +26,7 @@ impl OwlAnim {
             return None;
         }
         let anim = Self { data, width, height, frames };
-        // Todos os offsets precisam cair dentro do arquivo.
+
         for f in 0..frames {
             if anim.offset(f)? >= data.len() {
                 return None;
@@ -52,9 +45,6 @@ impl OwlAnim {
         self.data.get(12 + frame % self.frames).copied().unwrap_or(67) as u32
     }
 
-    /// Desenha o quadro no buffer BGRA pré-multiplicado. O quadro 0 é a
-    /// base; os demais são diferença do anterior, então precisam ser
-    /// aplicados em sequência (voltar ao 0 redesenha a base).
     pub fn apply_frame(&self, frame: usize, dst: &mut [u8]) -> bool {
         if dst.len() < self.width * self.height * 4 {
             return false;
@@ -101,11 +91,6 @@ impl OwlAnim {
     }
 }
 
-/// Reduz uma imagem BGRA pré-multiplicada para o tamanho exato de destino
-/// com média de área (cada pixel de destino é a média ponderada dos pixels
-/// de origem que ele cobre, bordas fracionárias incluídas). É a redução
-/// suave que o AlphaBlend/DrawIconEx do Windows não fazem: sem serrilhado
-/// e sem borrar detalhe. Serve para a corujinha e para os ícones da lista.
 pub fn downscale_box(src: &[u8], sw: usize, sh: usize, dst: &mut [u8], dw: usize, dh: usize) {
     if sw == 0 || sh == 0 || dw == 0 || dh == 0
         || src.len() < sw * sh * 4 || dst.len() < dw * dh * 4
@@ -183,11 +168,11 @@ mod tests {
             previous = dst.clone();
         }
         assert!(changed_frames > 30, "a coruja se mexe: {changed_frames} quadros");
-        // Fundo transparente nos cantos e corpo presente no meio.
+
         assert_eq!(dst[3], 0);
         let center = (135 * anim.width + 114) * 4;
         assert!(dst[center + 3] > 200);
-        // Voltar ao quadro 0 redesenha a base (loop fecha).
+
         let mut base = vec![0u8; dst.len()];
         assert!(anim.apply_frame(0, &mut base));
         assert!(anim.apply_frame(0, &mut dst));
@@ -196,8 +181,7 @@ mod tests {
 
     #[test]
     fn reducao_por_media_de_area_suaviza() {
-        // Metade preto opaco, metade branco opaco: reduzindo 4x1 para 2x1
-        // cada destino fica puro; para 1x1 vira cinza médio, sem serrilha.
+
         let src: Vec<u8> = [0u8, 0, 0, 255, 0, 0, 0, 255, 255, 255, 255, 255, 255, 255, 255, 255].into();
         let mut dst = vec![0u8; 2 * 4];
         downscale_box(&src, 4, 1, &mut dst, 2, 1);
@@ -206,7 +190,7 @@ mod tests {
         let mut one = vec![0u8; 4];
         downscale_box(&src, 4, 1, &mut one, 1, 1);
         assert!((one[0] as i32 - 128).abs() <= 1 && one[3] == 255);
-        // Transparente continua transparente (sem halo de cor).
+
         let clear = vec![0u8; 8 * 8 * 4];
         let mut small = vec![9u8; 3 * 3 * 4];
         downscale_box(&clear, 8, 8, &mut small, 3, 3);

@@ -20,7 +20,7 @@ fn main() {
         std::process::exit(system::run_service());
     }
     if let Some(pos) = args.iter().position(|a| a == "--apply-request") {
-        // Ajudante elevado: --apply-request <pedido.json> <resultado.json>
+
         let request = args.get(pos + 1).map(std::path::PathBuf::from);
         let result = args.get(pos + 2).map(std::path::PathBuf::from);
         match (request, result) {

@@ -74,8 +74,6 @@ const CLASS_NAME: &str = "NETBlockerMainWindow";
 const DIALOG_CLASS: &str = "NETBlockerDialogWindow";
 const WM_SHOW_APP: u32 = WM_APP + 1;
 
-/// Língua para mensagens antes de a janela existir: a escolhida e
-/// salva, senão a do Windows.
 fn startup_lang() -> Lang {
     config::load_from(&config::config_path())
         .and_then(|c| c.idioma)
@@ -87,9 +85,6 @@ fn windows_lang() -> Lang {
     Lang::from_primary_langid(unsafe { GetUserDefaultUILanguage() })
 }
 
-/// Falha nunca pode ser silenciosa: grava um log pequeno na pasta do
-/// usuário (ao lado do exe só como último recurso) e mostra uma
-/// mensagem na língua da pessoa com o motivo, para ela poder mandar.
 fn report_error(message: &str) {
     let t = startup_lang().texts();
     let log_path = crate::config::write_error_log(&format!("NET Blocker\n{message}\n"));
@@ -131,8 +126,7 @@ fn rgb(r: u8, g: u8, b: u8) -> COLORREF {
     COLORREF((r as u32) | ((g as u32) << 8) | ((b as u32) << 16))
 }
 const BG: (u8, u8, u8) = (35, 35, 40);
-// Barra de cima e barra de baixo exatamente da mesma cor; a lista
-// fica um tom acima, e essa diferença já separa as áreas sem linha.
+
 const BAR_BG: (u8, u8, u8) = (30, 30, 34);
 const TEXT: (u8, u8, u8) = (242, 242, 245);
 const GRAY: (u8, u8, u8) = (154, 154, 163);
@@ -160,7 +154,7 @@ enum Action {
     AplicarBtn,
     Toggle(String),
     ChoiceApp(String, Choice),
-    ChoiceProc(String, String, Choice), // grupo, exe, escolha
+    ChoiceProc(String, String, Choice),
     Thumb,
 }
 
@@ -205,8 +199,7 @@ fn make_font(dpi: u32, size: i32, weight: i32) -> HFONT {
 impl Fonts {
     fn new(dpi: u32) -> Self {
         Self {
-            // Título, Adicionar (search), rodapé (brand), botões e diálogo
-            // mantêm o tamanho; só a lista diminuiu, como na prévia 13.
+
             title: make_font(dpi, 17, 700),
             app: make_font(dpi, 14, 700),
             normal: make_font(dpi, 12, 400),
@@ -234,8 +227,6 @@ impl Fonts {
     }
 }
 
-/// Larguras medidas dos textos na língua atual, em pixels de 96 DPI:
-/// o layout acompanha o texto (alemão/russo mais largos) sem cortar.
 #[derive(Clone, Copy)]
 struct TextWidths {
     lang: i32,
@@ -250,7 +241,7 @@ unsafe fn measure_widths(lang: Lang, dpi: u32, fonts: &Fonts) -> TextWidths {
     let logical = |px: i32| (px * 96 + dpi as i32 - 1) / dpi as i32;
     let w = |font: HFONT, text: &str| logical(text_width(dc, font, text));
     let widths = TextWidths {
-        // Nome da língua + setinha + respiro, sem caixinha.
+
         lang: w(fonts.search, lang.native_name()) + 30,
         add: (w(fonts.search, t.add) + 20).max(84),
         choices: [
@@ -278,7 +269,7 @@ struct State {
     icon: HICON,
     owl: HBITMAP,
     owl_bits: *mut u8,
-    // Corujinha já reduzida para o tamanho exato da tela (desenho 1:1).
+
     owl_small: HBITMAP,
     owl_small_bits: *mut u8,
     owl_small_w: i32,
@@ -292,8 +283,7 @@ struct State {
     search: String,
     search_edit: HWND,
     search_brush: HBRUSH,
-    // Descoberta pesada (instalados + exe dos serviços) em cache: feita ao
-    // abrir e refeita só de tempos em tempos, nunca no ciclo de 3 s.
+
     installed: Vec<CatalogApp>,
     service_binaries: HashMap<String, Option<String>>,
     last_discovery: Option<std::time::Instant>,
@@ -312,9 +302,7 @@ impl State {
     fn s(&self, v: i32) -> i32 {
         v * self.dpi as i32 / 96
     }
-    // Barras invertidas (prévia 21): cima mais alta, com respiro para
-    // título, busca e Adicionar; baixo um pouco mais grossa que antes,
-    // mas ainda menor que a de cima.
+
     fn caption_h(&self) -> i32 {
         self.s(64)
     }
@@ -332,7 +320,7 @@ impl State {
         if discovery_due {
             self.installed = discover_installed(&mut self.cache);
             self.last_discovery = Some(std::time::Instant::now());
-            // Conhecido cujo exe sumiu (desinstalado) sai da lista.
+
             let before = self.config.conhecidos.len();
             self.config
                 .conhecidos
@@ -344,8 +332,7 @@ impl State {
         let procs = enumerate_processes(&mut self.cache);
         let mut services = enumerate_services();
         fill_service_binaries(&mut services, &mut self.service_binaries);
-        // Catálogo do que não está aberto: instalados primeiro, depois os
-        // já abertos uma vez guardados na configuração.
+
         let known: Vec<CatalogApp> = self
             .config
             .conhecidos
@@ -356,8 +343,7 @@ impl State {
         catalog.extend(known);
         let catalog = dedupe_catalog(catalog);
         self.groups = group_processes(&procs, &services, &self.config.adicionados, &catalog);
-        // O próprio NET Blocker não entra na lista (não dá para bloquear
-        // a si mesmo nem o fundo).
+
         let own = std::env::current_exe()
             .map(|p| normalize_path(&p.to_string_lossy()))
             .unwrap_or_default();
@@ -372,14 +358,12 @@ impl State {
                 None => true,
             }
         });
-        // Item expandido que ficou sem processos fecha sozinho.
+
         prune_expanded(&mut self.expanded, &self.groups);
         self.remember_known();
-        // Escolhas são por grupo e por exe (nunca por número de processo,
-        // que muda a cada abertura): processo novo segue o aplicativo,
-        // salvo exceção explícita gravada para aquele exe.
+
     }
-    /// Programa aberto uma vez fica guardado na lista mesmo fechando.
+
     fn remember_known(&mut self) {
         let own = std::env::current_exe()
             .map(|p| normalize_path(&p.to_string_lossy()))
@@ -389,8 +373,7 @@ impl State {
             if normalize_path(&app.exe_path) == own {
                 continue;
             }
-            // Instalado descoberto já volta pela descoberta; guardar de novo
-            // só inchava a configuração e criava fantasma ao desinstalar.
+
             if self
                 .installed
                 .iter()
@@ -449,7 +432,7 @@ fn contains(r: &RECT, x: i32, y: i32) -> bool {
 }
 
 struct Layout {
-    rows: Vec<(RECT, usize, Option<usize>)>, // rect, group idx, proc idx
+    rows: Vec<(RECT, usize, Option<usize>)>,
     hits: Vec<(RECT, Action)>,
     content_h: i32,
     max_scroll: i32,
@@ -471,25 +454,16 @@ fn caption_rects(st: &State, w: i32) -> (RECT, RECT, RECT, RECT, RECT) {
     )
 }
 
-/// Campo de busca arredondado no meio da barra de baixo, o mais
-/// centralizado possível entre a marca e os botões (prévia 24).
-/// O fundo e a lupa são desenhados pela janela; o texto fica num EDIT
-/// nativo encaixado dentro, para digitar/apagar/selecionar normal.
-/// Janela estreita: a busca encolhe para os lados, mesma altura.
 fn search_rect(st: &State, w: i32, h: i32) -> RECT {
     to_rect(crate::layout::footer_geometry(w, h, st.dpi, st.widths.btn).search)
 }
 
-/// Listinha de línguas aberta para baixo do seletor.
 fn lang_menu_rect(st: &State, w: i32, h: i32) -> (RECT, i32) {
     let cap = crate::layout::caption_geometry(w, st.dpi, st.widths.lang, st.widths.add);
     let (menu, item_h) = crate::layout::lang_menu_geometry(w, h, st.dpi, cap.lang);
     (to_rect(menu), item_h)
 }
 
-/// Botões do rodapé: tamanho de sempre, alinhados, do mesmo tamanho
-/// e centralizados verticalmente na barra.
-/// Na largura extrema encolhem um pouco, sem invadir a marca.
 fn footer_button_rects(st: &State, w: i32, h: i32) -> (RECT, RECT) {
     let g = crate::layout::footer_geometry(w, h, st.dpi, st.widths.btn);
     (to_rect(g.padrao), to_rect(g.aplicar))
@@ -521,8 +495,6 @@ fn layout(st: &State, w: i32, h: i32) -> Layout {
     let app_h = list.app_h;
     let proc_h = list.proc_h;
 
-    // Só os grupos que casam com a busca entram na lista; o resto do
-    // estado (expandidos, escolhas, rolagem) continua guardado igual.
     let visible = visible_group_indices(&st.groups, &st.search);
     let mut content_h = 0;
     for &gi in &visible {
@@ -545,8 +517,6 @@ fn layout(st: &State, w: i32, h: i32) -> Layout {
         (close, Action::Close),
     ];
 
-    // Colunas Permitir/Negar/Padrão: à direita na largura normal; na
-    // janela estreita descem para a segunda linha do item.
     let col = [
         (list.choices[0].0, Choice::Permitir, list.choices[0].1),
         (list.choices[1].0, Choice::Negar, list.choices[1].1),
@@ -560,10 +530,9 @@ fn layout(st: &State, w: i32, h: i32) -> Layout {
         let r = rect(0, y, w, app_h);
         if r.bottom > view_top && r.top < view_top + view_h {
             rows.push((r, gi, None));
-            // Sem processo para mostrar: sem setinha e sem ação de expandir.
+
             if g.can_expand() {
-                // Área de expandir só na linha do nome, sem invadir as
-                // escolhas (na estreita elas ficam na segunda linha).
+
                 let toggle_w = if list.stacked {
                     (w - st.s(24)).max(st.s(60))
                 } else {
@@ -597,7 +566,6 @@ fn layout(st: &State, w: i32, h: i32) -> Layout {
         }
     }
 
-    // Footer.
     let fy = h - foot;
     let brand_w = crate::layout::footer_geometry(w, h, st.dpi, st.widths.btn).brand_w;
     hits.push((rect(st.s(12), fy, brand_w, foot), Action::Brand));
@@ -609,7 +577,7 @@ fn layout(st: &State, w: i32, h: i32) -> Layout {
         let track_h = view_h - st.s(8);
         let thumb_h = (track_h * view_h / content_h.max(1)).max(st.s(36));
         let thumb_y = view_top + st.s(4) + (track_h - thumb_h) * scroll / max_scroll.max(1);
-        // Polegar dentro da área da lista, sem encostar nas escolhas.
+
         let r = rect(w - st.s(16), thumb_y, st.s(6), thumb_h);
         hits.push((rect(w - st.s(20), thumb_y, st.s(16), thumb_h), Action::Thumb));
         Some(r)
@@ -630,7 +598,7 @@ unsafe fn draw_text(hdc: HDC, font: HFONT, color: (u8, u8, u8), r: &mut RECT, te
     SelectObject(hdc, font.into());
     SetTextColor(hdc, rgb(color.0, color.1, color.2));
     let mut buf = wide(text);
-    // DrawTextW needs a mutable slice without relying on the NUL.
+
     let len = buf.len() - 1;
     DrawTextW(hdc, &mut buf[..len], r, flags);
 }
@@ -682,15 +650,12 @@ unsafe fn draw_button(st: &State, hdc: HDC, r: RECT, label: &str, hover: bool) {
     draw_text(hdc, st.fonts.button, TEXT, &mut tr, label, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
 }
 
-/// Ícone já reduzido para o tamanho exato da tela, pronto para desenhar
-/// 1:1 com AlphaBlend (sem a redução serrilhada do DrawIconEx).
 #[derive(Clone, Copy)]
 struct CachedIcon {
     bmp: HBITMAP,
     size: i32,
 }
 
-/// Cria um DIB 32bpp de cima para baixo e devolve bitmap + ponteiro dos bits.
 unsafe fn make_dib(w: i32, h: i32) -> (HBITMAP, *mut u8) {
     let info = BITMAPINFO {
         bmiHeader: BITMAPINFOHEADER {
@@ -710,12 +675,9 @@ unsafe fn make_dib(w: i32, h: i32) -> (HBITMAP, *mut u8) {
     (bmp, bits as *mut u8)
 }
 
-/// Extrai a maior versão do ícone do exe (256; o Windows devolve a melhor
-/// que o exe tiver) em vez do ícone pequeno de 16x16 de antes, que era
-/// ampliado para a lista e borrava. Sem ícone próprio, cai no genérico.
 unsafe fn extract_large_icon(exe_path: Option<&str>) -> HICON {
     if let Some(path) = exe_path.filter(|p| std::path::Path::new(p).is_file()) {
-        // PrivateExtractIconsW pede o tamanho; 256 pega a maior versão.
+
         let mut wpath = [0u16; 260];
         for (i, u) in path.encode_utf16().take(259).enumerate() {
             wpath[i] = u;
@@ -750,16 +712,12 @@ unsafe fn extract_large_icon(exe_path: Option<&str>) -> HICON {
     info.hIcon
 }
 
-/// Renderiza o ícone no tamanho nativo e reduz com média de área para o
-/// tamanho da tela. Desenha sobre preto e sobre branco para recuperar o
-/// alfa de qualquer ícone (com alfa, com máscara ou sem nada).
 unsafe fn icon_to_scaled_bmp(icon: HICON, size: i32) -> HBITMAP {
     let mut ii = ICONINFO::default();
     if GetIconInfo(icon, &mut ii).is_err() {
         return HBITMAP::default();
     }
-    // Tamanho nativo pelo bitmap de cor (ou da máscara, que tem o dobro
-    // da altura quando não há cor).
+
     let (mut iw, mut ih) = (256i32, 256i32);
     let probe = if !ii.hbmColor.is_invalid() { ii.hbmColor } else { ii.hbmMask };
     if !probe.is_invalid() {
@@ -805,8 +763,7 @@ unsafe fn icon_to_scaled_bmp(icon: HICON, size: i32) -> HBITMAP {
     let (Some(on_black), Some(on_white)) = (render(0), render(255)) else {
         return HBITMAP::default();
     };
-    // Alfa por pixel: o que muda entre fundo preto e branco é a parte
-    // transparente. Cor pré-multiplicada sai direto do desenho no preto.
+
     let mut premul = vec![0u8; (iw * ih * 4) as usize];
     for i in 0..(iw * ih) as usize {
         let o = i * 4;
@@ -829,9 +786,6 @@ unsafe fn icon_to_scaled_bmp(icon: HICON, size: i32) -> HBITMAP {
     bmp
 }
 
-/// Ícone real do exe já no tamanho da tela, com cache por caminho: extrair
-/// só na primeira vez que a linha aparece (e de novo só se o DPI mudar),
-/// para a atualização de 3 s e a busca não pesarem.
 fn group_icon(st: &mut State, exe_path: Option<&str>, size: i32) -> HBITMAP {
     let key = exe_path.map(normalize_path).unwrap_or_default();
     if let Some(cached) = st.icon_cache.get(&key) {
@@ -860,9 +814,6 @@ fn group_icon(st: &mut State, exe_path: Option<&str>, size: i32) -> HBITMAP {
     bmp
 }
 
-/// Engrenagenzinha dos serviços sem ícone: desenhada em 4x com a forma
-/// analítica (anel + 8 dentes) e reduzida com média de área, nítida e
-/// sem serrilhado em qualquer DPI. Cache por tamanho.
 fn gear_icon(st: &mut State, size: i32) -> HBITMAP {
     if let Some(cached) = st.gear_cache {
         if cached.size == size {
@@ -875,14 +826,14 @@ fn gear_icon(st: &mut State, size: i32) -> HBITMAP {
     let r_out = ss as f64 * 0.46;
     let r_ring = ss as f64 * 0.30;
     let r_hole = ss as f64 * 0.14;
-    let tooth_half = 0.20f64; // meia-largura angular do dente (rad)
+    let tooth_half = 0.20f64;
     for y in 0..ss {
         for x in 0..ss {
             let dx = x as f64 + 0.5 - c;
             let dy = y as f64 + 0.5 - c;
             let r = (dx * dx + dy * dy).sqrt();
             let ang = dy.atan2(dx);
-            // Distância angular ao dente mais próximo (8 dentes).
+
             let step = std::f64::consts::PI / 4.0;
             let da = (ang / step).round() * step - ang;
             let in_tooth = r <= r_out && r >= r_hole && da.abs() <= tooth_half;
@@ -912,7 +863,6 @@ fn gear_icon(st: &mut State, size: i32) -> HBITMAP {
     bmp
 }
 
-/// Desenha um bitmap já no tamanho da tela, 1:1, com alfa.
 unsafe fn draw_bmp_1to1(dc: HDC, x: i32, y: i32, w: i32, h: i32, bmp: HBITMAP) {
     if bmp.is_invalid() {
         return;
@@ -943,19 +893,16 @@ unsafe fn paint(hwnd: HWND, st: &mut State) {
     let lay = layout(st, w, h);
     st.scroll = st.scroll.clamp(0, lay.max_scroll);
 
-    // Fundo das barras em volta; só o interior da área da lista
-    // fica no tom um pouco mais claro, sem linha em volta.
     fill(mem, &client, BAR_BG);
     let list_box_bg = to_rect(crate::layout::list_box_rect(w, h, st.dpi));
     fill(mem, &list_box_bg, BG);
-    // Caption.
+
     let cap = st.caption_h();
     fill(mem, &rect(0, 0, w, cap), BAR_BG);
     let cap_geo = crate::layout::caption_geometry(w, st.dpi, st.widths.lang, st.widths.add);
     let icon_size = cap_geo.icon_size;
     let _ = DrawIconEx(mem, cap_geo.icon_x, (cap - icon_size) / 2, st.icon, icon_size, icon_size, 0, None, DI_NORMAL);
-    // Título encurta com reticências quando a janela fica estreita,
-    // sem invadir a busca.
+
     let mut tr = rect(cap_geo.title_x, 0, cap_geo.title_w, cap);
     draw_text(mem, st.fonts.title, TEXT, &mut tr, "NET Blocker", DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
 
@@ -963,8 +910,7 @@ unsafe fn paint(hwnd: HWND, st: &mut State) {
     let mut tr = add;
     let add_color = if st.hover == Some(Action::Add) { TEXT } else { (210, 210, 216) };
     draw_text(mem, st.fonts.search, add_color, &mut tr, st.t().add, DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
-    // Seletor de língua: só o nome + setinha, sem caixinha, ao lado
-    // do Adicionar. Nome na língua dela mesma, sempre.
+
     let lang_color = if st.hover == Some(Action::Lang) || st.lang_open { TEXT } else { (210, 210, 216) };
     let mut lr = rect(lang_r.left, lang_r.top, (lang_r.right - lang_r.left - st.s(20)).max(st.s(24)), cap);
     draw_text(mem, st.fonts.search, lang_color, &mut lr, st.lang.native_name(), DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
@@ -988,8 +934,7 @@ unsafe fn paint(hwnd: HWND, st: &mut State) {
         let _ = DeleteObject(pen.into());
     }
     for (r, action) in [(min, Action::Min), (max, Action::Max), (close, Action::Close)] {
-        // Sem fundo colorido no hover: só o símbolo, um pouco mais
-        // claro quando o mouse está sobre a caixinha clicável.
+
         let symbol = if st.hover.as_ref() == Some(&action) {
             (255, 255, 255)
         } else {
@@ -1035,7 +980,6 @@ unsafe fn paint(hwnd: HWND, st: &mut State) {
         let _ = DeleteObject(pen.into());
     }
 
-    // List (clipped to viewport).
     let foot = st.footer_h();
     let view = rect(0, cap, w, h - cap - foot);
     let clip = CreateRectRgn(view.left, view.top, view.right, view.bottom);
@@ -1045,7 +989,6 @@ unsafe fn paint(hwnd: HWND, st: &mut State) {
     let labels = [st.t().allow, st.t().deny, st.t().default];
     let choices = [Choice::Permitir, Choice::Negar, Choice::Padrao];
 
-    // Ícones das linhas visíveis, extraídos uma vez e guardados no cache.
     let mut row_icons: HashMap<usize, HBITMAP> = HashMap::new();
     let gear_bmp = gear_icon(st, st.s(20));
     for (_, gi, proc_idx) in &lay.rows {
@@ -1060,8 +1003,7 @@ unsafe fn paint(hwnd: HWND, st: &mut State) {
 
     for (r, gi, proc_idx) in &lay.rows {
         let g = &st.groups[*gi];
-        // Linha do nome e linha das escolhas: na janela estreita as
-        // escolhas descem para a segunda linha do mesmo item.
+
         let (name_h, choice_cy) = match proc_idx {
             None if list.stacked => (
                 list.app_choice_y,
@@ -1076,12 +1018,11 @@ unsafe fn paint(hwnd: HWND, st: &mut State) {
         let cy = r.top + name_h / 2;
         match proc_idx {
             None => {
-                // Hover highlight for the toggle area only is skipped; rows stay clean.
+
                 let expanded = g.can_expand() && st.expanded.contains(&g.key);
-                // Fechado/parado em cinza com 0 processos (prévia 14).
+
                 let name_color = if g.is_running() { TEXT } else { (165, 165, 176) };
-                // Setinha só em quem tem processo para mostrar; sem processo
-                // ela some e ícone/nome continuam alinhados com os demais.
+
                 if g.can_expand() {
                     let ax = st.s(26);
                     let brush: HBRUSH = CreateSolidBrush(rgb(name_color.0, name_color.1, name_color.2));
@@ -1101,22 +1042,19 @@ unsafe fn paint(hwnd: HWND, st: &mut State) {
                     let _ = DeleteObject(pen.into());
                 }
 
-                // Ícone real ao lado da setinha, antes do nome (prévia 15).
-                // Serviço que divide o svchost ganha engrenagem discreta.
                 let icon_size = st.s(20);
                 let icon_x = st.s(42);
                 let is_svchost = g.exe_path.as_deref()
                     .map(|p| crate::model::file_name(p).eq_ignore_ascii_case("svchost.exe"))
                     .unwrap_or(false);
                 if g.is_service && (is_svchost || g.exe_path.is_none()) {
-                    // Engrenagem discreta, nítida (supersample + média de área).
+
                     draw_bmp_1to1(mem, icon_x, cy - icon_size / 2, icon_size, icon_size, gear_bmp);
                 } else if let Some(icon) = row_icons.get(gi) {
                     draw_bmp_1to1(mem, icon_x, cy - icon_size / 2, icon_size, icon_size, *icon);
                 }
                 let name_x = st.s(70);
-                // Nome encurta com reticências; a contagem continua
-                // visível ao lado, sem invadir as escolhas nem a rolagem.
+
                 let name_max_w = if list.stacked {
                     (w - st.s(28) - name_x - st.s(128)).max(st.s(60))
                 } else {
@@ -1136,16 +1074,14 @@ unsafe fn paint(hwnd: HWND, st: &mut State) {
                     let label_w = list.choices[i].1 - st.s(21);
                     draw_radio(st, mem, col_x[i], choice_cy, label_w, labels[i], current == choices[i]);
                 }
-                // Separator under the group (only when collapsed or after last proc,
-                // drawn here for collapsed; expanded separator drawn below procs).
+
                 if !expanded || g.procs.is_empty() {
                     fill(mem, &rect(st.s(24), r.bottom - 1, w - st.s(48), 1), SEP);
                 }
             }
             Some(pi) => {
                 let p = &g.procs[*pi];
-                // Exe encurta com reticências; "Processo NNNN" continua
-                // visível sem invadir as escolhas nem a rolagem.
+
                 let proc_col_x = if list.stacked {
                     (w - st.s(28) - st.s(140)).min(st.s(70) + st.s(170))
                 } else {
@@ -1178,11 +1114,9 @@ unsafe fn paint(hwnd: HWND, st: &mut State) {
         fill(mem, &tr, (119, 119, 128));
     }
 
-    // Footer: mesma cor da barra de cima.
     let fy = h - foot;
     fill(mem, &rect(0, fy, w, foot), BAR_BG);
-    // Corujinha animada em alta resolução, reduzida com média de área
-    // para o tamanho exato da tela e desenhada 1:1 (sem serrilhado).
+
     let owl_h = st.owl_h();
     let owl_w = owl_h * 228 / 270;
     ensure_owl_small(st, owl_w, owl_h);
@@ -1191,8 +1125,6 @@ unsafe fn paint(hwnd: HWND, st: &mut State) {
     let mut br = rect(st.s(24) + owl_w + st.s(10), fy, brand_text_w, foot);
     draw_text(mem, st.fonts.brand, TEXT, &mut br, "Kiusky", DT_LEFT | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX | DT_END_ELLIPSIS);
 
-    // Busca centralizada na barra de baixo: fundo arredondado +
-    // lupa; o EDIT filho desenha o texto.
     let sr = search_rect(st, w, h);
     fill(mem, &sr, SEARCH_BG);
     let pen: HPEN = CreatePen(PS_SOLID, 1, rgb(SEARCH_BORDER.0, SEARCH_BORDER.1, SEARCH_BORDER.2));
@@ -1222,7 +1154,6 @@ unsafe fn paint(hwnd: HWND, st: &mut State) {
     draw_button(st, mem, padrao, st.t().default, st.hover == Some(Action::PadraoBtn));
     draw_button(st, mem, aplicar, st.t().apply, st.hover == Some(Action::AplicarBtn));
 
-    // Listinha de línguas por cima de tudo, para baixo do seletor.
     if st.lang_open {
         let (menu, item_h) = lang_menu_rect(st, w, h);
         fill(mem, &menu, (26, 26, 31));
@@ -1264,8 +1195,7 @@ fn hit_at(st: &State, hwnd: HWND, x: i32, y: i32) -> Option<Action> {
     unsafe {
         let _ = GetClientRect(hwnd, &mut client);
     }
-    // Listinha de línguas aberta manda no clique: item escolhe,
-    // fora dela fecha (o clique não atravessa para a lista).
+
     if st.lang_open {
         let (menu, item_h) = lang_menu_rect(st, client.right, client.bottom);
         if contains(&menu, x, y) {
@@ -1279,8 +1209,7 @@ fn hit_at(st: &State, hwnd: HWND, x: i32, y: i32) -> Option<Action> {
         return None;
     }
     let lay = layout(st, client.right, client.bottom);
-    // Later hits win (footer/thumb over rows), but caption/footer zones
-    // never fall through to rows scrolled underneath them.
+
     lay.hits
         .iter()
         .rev()
@@ -1328,7 +1257,6 @@ unsafe fn add_program(hwnd: HWND, st: &mut State) {
     }
 }
 
-
 fn choice_text(c: Choice) -> &'static str {
     match c {
         Choice::Permitir => "permitir",
@@ -1337,8 +1265,6 @@ fn choice_text(c: Choice) -> &'static str {
     }
 }
 
-/// Fotografia do que será aplicado: grupos atuais com escolha, mais os
-/// grupos já aplicados que não estão na lista agora (não perder nada).
 fn snapshot_config(st: &State) -> Config {
     let previous: HashMap<String, GrupoAplicado> = st
         .config
@@ -1351,8 +1277,7 @@ fn snapshot_config(st: &State) -> Config {
     for g in &st.groups {
         seen.insert(g.key.clone());
         let app_choice = st.pending.get(&g.key).copied().unwrap_or(Choice::Padrao);
-        // Exes conhecidos do grupo: principal, adicionado, processos e os
-        // que o fundo já aprendeu em aplicações anteriores.
+
         let mut exe_paths: Vec<String> = Vec::new();
         let mut push = |path: &str| {
             if !exe_paths.iter().any(|x: &String| x.eq_ignore_ascii_case(path)) {
@@ -1413,8 +1338,6 @@ fn snapshot_config(st: &State) -> Config {
     cfg
 }
 
-/// Problemas ao aplicar, na língua da janela: (mensagem, é só aviso).
-/// Aviso (processo protegido) deixa continuar; o resto barra.
 fn validate_pending(st: &State) -> Vec<(String, bool)> {
     let mut errors = Vec::new();
     for g in &st.groups {
@@ -1461,7 +1384,7 @@ fn validate_pending(st: &State) -> Vec<(String, bool)> {
             }
         }
     }
-    // Erros de planejamento (conflito do mesmo exe etc.) também barram.
+
     let cfg = snapshot_config(st);
     if let Err(errs) = crate::rules::plan_rules(&cfg.grupos, st.lang) {
         for e in errs {
@@ -1473,8 +1396,6 @@ fn validate_pending(st: &State) -> Vec<(String, bool)> {
     errors
 }
 
-/// Serviços negados que dividem o exe com outros: avisar antes, porque a
-/// regra vai pelo nome do serviço e, se o Windows não separar, nada aplica.
 fn shared_service_warnings(st: &State) -> Vec<String> {
     let mut out = Vec::new();
     for g in &st.groups {
@@ -1510,8 +1431,6 @@ fn shared_service_warnings(st: &State) -> Vec<String> {
     out
 }
 
-/// Chama o ajudante elevado (UAC quando precisa) e espera o resultado.
-/// Cancelar o UAC devolve mensagem clara e nada muda.
 fn run_elevated(hwnd: HWND, request: &ApplyRequest, lang: Lang) -> Result<String, String> {
     let t = lang.texts();
     let stamp = std::time::SystemTime::now()
@@ -1541,14 +1460,14 @@ fn run_elevated(hwnd: HWND, request: &ApplyRequest, lang: Lang) -> Result<String
         lpVerb: PCWSTR(verb.as_ptr()),
         lpFile: PCWSTR(file.as_ptr()),
         lpParameters: PCWSTR(params.as_ptr()),
-        nShow: 0, // SW_HIDE: ajudante sem janela
+        nShow: 0,
         ..Default::default()
     };
     let launched = unsafe { ShellExecuteExW(&mut info) };
     if let Err(e) = launched {
         let _ = std::fs::remove_file(&req_path);
         if e.code().0 as u32 == 1223 {
-            // ERROR_CANCELLED: usuário cancelou o UAC.
+
             return Err(t.uac_cancelled.to_string());
         }
         return Err(fmt(
@@ -1592,7 +1511,7 @@ fn show_message(hwnd: HWND, st: &mut State, title: &str, text: &str) {
 }
 
 fn apply_flow(hwnd: HWND, st: &mut State) {
-    // Aviso aprovado, sempre antes de aplicar.
+
     st.dialog_open = true;
     let result = show_dialog(
         hwnd,
@@ -1609,7 +1528,7 @@ fn apply_flow(hwnd: HWND, st: &mut State) {
     );
     st.dialog_open = false;
     if result != 1 {
-        // Cancelar: escolhas voltam ao estado anterior.
+
         st.pending = st.applied.clone();
         st.reset_requested = false;
         invalidate(hwnd);
@@ -1642,8 +1561,6 @@ fn apply_flow(hwnd: HWND, st: &mut State) {
         return;
     }
 
-    // Validação: se não dá para bloquear com segurança, avisa e mantém
-    // as escolhas marcadas para ele ajustar.
     let errors = validate_pending(st);
     let hard: Vec<&String> = errors
         .iter()
@@ -1698,9 +1615,6 @@ fn apply_flow(hwnd: HWND, st: &mut State) {
     }
 }
 
-/// Troca a língua na hora, sem reiniciar e sem perder nada: lista,
-/// busca digitada, expandidos, escolhas pendentes e rolagem ficam.
-/// A escolha fica salva na configuração local.
 unsafe fn set_language(hwnd: HWND, st: &mut State, lang: Lang) {
     st.lang = lang;
     st.lang_open = false;
@@ -1734,8 +1648,7 @@ unsafe fn on_action(hwnd: HWND, st: &mut State, action: Action, x: i32, y: i32) 
             }
         }
         Action::Close => {
-            // Fecha o principal de verdade: o fundo instalado continua
-            // sozinho e o exe fica livre para deletar ou trocar.
+
             let _ = DestroyWindow(hwnd);
         }
         Action::Search => {
@@ -1761,8 +1674,7 @@ unsafe fn on_action(hwnd: HWND, st: &mut State, action: Action, x: i32, y: i32) 
             ShellExecuteW(Some(hwnd), PCWSTR(op.as_ptr()), PCWSTR(url.as_ptr()), PCWSTR::null(), PCWSTR::null(), SW_SHOWNORMAL);
         }
         Action::PadraoBtn => {
-            // Confirmação antes de marcar tudo como Padrão; o Aplicar +
-            // aviso permanente continua sendo o passo final.
+
             st.dialog_open = true;
             let result = show_dialog(
                 hwnd,
@@ -1791,7 +1703,7 @@ unsafe fn on_action(hwnd: HWND, st: &mut State, action: Action, x: i32, y: i32) 
         }
         Action::AplicarBtn => apply_flow(hwnd, st),
         Action::Toggle(key) => {
-            // Sem processo para mostrar, clicar não expande nada vazio.
+
             let can_expand = st
                 .groups
                 .iter()
@@ -1807,8 +1719,7 @@ unsafe fn on_action(hwnd: HWND, st: &mut State, action: Action, x: i32, y: i32) 
         }
         Action::ChoiceApp(key, choice) => {
             st.pending.insert(key.clone(), choice);
-            // Escolha do aplicativo sincroniza os exes dele (mesmo exe,
-            // mesma escolha); exceção se marca depois, no processo.
+
             if let Some(g) = st.groups.iter().find(|g| g.key == key) {
                 let mut exe_keys: Vec<String> = g.procs.iter().map(|p| p.key.clone()).collect();
                 if let Some(path) = &g.exe_path {
@@ -1831,12 +1742,10 @@ unsafe fn on_action(hwnd: HWND, st: &mut State, action: Action, x: i32, y: i32) 
                 .map(|g| g.is_service)
                 .unwrap_or(false);
             if is_service {
-                // Processo de serviço: a escolha é do serviço, para não
-                // bloquear todos os serviços do mesmo svchost.
+
                 st.pending.insert(group_key, choice);
             } else {
-                // Vale pelo exe: todos os processos do mesmo arquivo
-                // mostram a mesma escolha, e ela persiste.
+
                 st.pending.insert(exe_key, choice);
             }
             if choice != Choice::Padrao {
@@ -1862,10 +1771,7 @@ unsafe fn state_from(hwnd: HWND) -> *mut State {
 }
 
 unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
-    // Mensagens como WM_GETMINMAXINFO e WM_NCCALCSIZE chegam ANTES do
-    // WM_CREATE, quando GWLP_USERDATA ainda é 0. Gravar o estado já no
-    // WM_NCCREATE e nunca desreferenciar ponteiro nulo: era isso que fazia
-    // o programa quebrar em silêncio antes de a janela aparecer.
+
     if !matches!(msg, WM_NCCREATE | WM_CREATE) && state_from(hwnd).is_null() {
         return DefWindowProcW(hwnd, msg, wparam, lparam);
     }
@@ -1880,13 +1786,11 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             let st = (*cs).lpCreateParams as *mut State;
             SetWindowLongPtrW(hwnd, GWLP_USERDATA, st as isize);
             SetTimer(Some(hwnd), TIMER_REFRESH, 3000, None);
-            // Corujinha animada do rodapé: um quadro por vez, no ritmo
-            // do loop aprovado (60 quadros em 4 s).
+
             let st_ref = &*st;
             let owl_ms = st_ref.owl_anim.as_ref().map(|a| a.duration_ms(0)).unwrap_or(67);
             SetTimer(Some(hwnd), TIMER_OWL, owl_ms, None);
-            // Campo de busca: EDIT nativo encaixado no fundo arredondado
-            // desenhado pela janela, ao lado do Adicionar.
+
             let st = &mut *st;
             let hinstance: HINSTANCE = GetModuleHandleW(None).unwrap_or_default().into();
             let edit_class = wide("EDIT");
@@ -1932,8 +1836,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                 let mut buf = vec![0u16; 256];
                 let len = GetWindowTextW(st.search_edit, &mut buf).max(0) as usize;
                 st.search = String::from_utf16_lossy(&buf[..len.min(buf.len())]);
-                // Filtrar volta para o topo para ver o resultado; a
-                // atualização de 3 s depois preserva a rolagem normal.
+
                 st.scroll = 0;
                 invalidate(hwnd);
             }
@@ -1990,9 +1893,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         WM_GETMINMAXINFO => {
             let st = &*state_from(hwnd);
             let mmi = &mut *(lparam.0 as *mut MINMAXINFO);
-            // Mínimo bem baixo: ele quer deixar a janela do tamanho
-            // que quiser; o layout se adapta (escolhas descem para a
-            // segunda linha, textos encurtam com reticências).
+
             mmi.ptMinTrackSize.x = st.s(crate::layout::MIN_WINDOW_W);
             mmi.ptMinTrackSize.y = st.s(crate::layout::MIN_WINDOW_H);
             let monitor = windows::Win32::Graphics::Gdi::MonitorFromWindow(
@@ -2018,21 +1919,20 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         WM_ERASEBKGND => LRESULT(1),
         WM_EXITSIZEMOVE => {
-            // Terminou de arrastar borda/canto ou mover: lembra assim.
+
             save_window_geometry(hwnd);
             LRESULT(0)
         }
         WM_SIZE => {
             let st = &mut *state_from(hwnd);
-            // Maximizar/restaurar também fica lembrado na hora.
+
             let maximized = IsZoomed(hwnd).as_bool();
             if maximized != st.was_maximized {
                 st.was_maximized = maximized;
                 save_window_geometry(hwnd);
             }
             position_search_edit(hwnd, st);
-            // Minimizada, a corujinha pausa (sem timer acordando à toa);
-            // ao restaurar, continua de onde parou.
+
             if wparam.0 == 1 {
                 let _ = KillTimer(Some(hwnd), TIMER_OWL);
             } else {
@@ -2111,16 +2011,14 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
             let x = (lparam.0 & 0xffff) as i16 as i32;
             let y = ((lparam.0 >> 16) & 0xffff) as i16 as i32;
             let hit = hit_at(st, hwnd, x, y);
-            // Listinha aberta e clique fora dela: fecha e o clique
-            // não atravessa para o que está embaixo.
+
             if st.lang_open && hit.is_none() {
                 st.lang_open = false;
                 st.hover_lang = None;
                 invalidate(hwnd);
                 return LRESULT(0);
             }
-            // Clicar fora da busca devolve o teclado para a janela
-            // (PgUp/PgDn/setas voltam a rolar a lista).
+
             if hit != Some(Action::Search) {
                 let _ = SetFocus(Some(hwnd));
             }
@@ -2159,10 +2057,10 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
                 return LRESULT(0);
             }
             match wparam.0 as u32 {
-                0x21 => st.scroll = (st.scroll - page).clamp(0, lay.max_scroll), // PgUp
-                0x22 => st.scroll = (st.scroll + page).clamp(0, lay.max_scroll), // PgDn
-                0x24 => st.scroll = 0,                                            // Home
-                0x23 => st.scroll = lay.max_scroll,                               // End
+                0x21 => st.scroll = (st.scroll - page).clamp(0, lay.max_scroll),
+                0x22 => st.scroll = (st.scroll + page).clamp(0, lay.max_scroll),
+                0x24 => st.scroll = 0,
+                0x23 => st.scroll = lay.max_scroll,
                 0x26 => st.scroll = (st.scroll - st.s(46)).clamp(0, lay.max_scroll),
                 0x28 => st.scroll = (st.scroll + st.s(46)).clamp(0, lay.max_scroll),
                 _ => return DefWindowProcW(hwnd, msg, wparam, lparam),
@@ -2172,10 +2070,7 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
         }
         WM_SETCURSOR => {
             let st = &*state_from(hwnd);
-            // A palavra baixa do lparam é o resultado do hit-test:
-            // borda/canto vira setinha de puxar, como qualquer janela
-            // do Windows. Maximizada, o hit-test nem devolve borda e
-            // a conferência aqui garante o mesmo.
+
             let hit_test = (lparam.0 & 0xffff) as i16 as i32;
             let cursor_id = match crate::layout::resize_cursor(hit_test, IsZoomed(hwnd).as_bool()) {
                 Some(crate::layout::ResizeCursor::Horizontal) => IDC_SIZEWE,
@@ -2224,8 +2119,6 @@ unsafe extern "system" fn wnd_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lparam:
     }
 }
 
-// ---------- Modal dialog (aviso / mensagem) ----------
-
 struct DialogState {
     title: String,
     lines: Vec<(String, bool)>,
@@ -2237,7 +2130,7 @@ struct DialogState {
     hover_close: bool,
     dpi: u32,
     fonts: Fonts,
-    /// Largura dos botões medida pelo texto mais longo da língua.
+
     btn_w: i32,
 }
 
@@ -2274,7 +2167,7 @@ unsafe fn dialog_paint(hwnd: HWND, ds: &mut DialogState) {
     let old_bmp = SelectObject(mem, bmp.into());
     SetBkMode(mem, TRANSPARENT);
     fill(mem, &client, (38, 38, 44));
-    // Border.
+
     let pen: HPEN = CreatePen(PS_SOLID, 1, rgb(BTN_BORDER.0, BTN_BORDER.1, BTN_BORDER.2));
     let old_p = SelectObject(mem, pen.into());
     let brush = windows::Win32::Graphics::Gdi::GetStockObject(windows::Win32::Graphics::Gdi::NULL_BRUSH);
@@ -2284,11 +2177,10 @@ unsafe fn dialog_paint(hwnd: HWND, ds: &mut DialogState) {
     SelectObject(mem, old_b);
     let _ = DeleteObject(pen.into());
 
-    // Título centralizado na caixinha (sem barra nem ícone à esquerda).
     let cap = ds.s(46);
     let mut tr = rect(ds.s(36), ds.s(22), w - ds.s(72), ds.s(34));
     draw_text(mem, ds.fonts.dialog_heading, TEXT, &mut tr, &ds.title.clone(), DT_CENTER | DT_SINGLELINE | DT_VCENTER | DT_NOPREFIX);
-    // X
+
     let close = rect(w - ds.s(46), 0, ds.s(46), cap);
     if ds.hover_close {
         fill(mem, &close, (196, 43, 28));
@@ -2305,7 +2197,6 @@ unsafe fn dialog_paint(hwnd: HWND, ds: &mut DialogState) {
     SelectObject(mem, old_p);
     let _ = DeleteObject(pen.into());
 
-    // Body lines, centered; long lines wrap. Empty line = paragraph gap.
     let mut y = ds.s(76);
     for (line, bold) in ds.lines.clone() {
         if line.is_empty() {
@@ -2314,7 +2205,7 @@ unsafe fn dialog_paint(hwnd: HWND, ds: &mut DialogState) {
         }
         let font = if bold { ds.fonts.dialog_bold } else { ds.fonts.dialog_text };
         let color = if bold { TEXT } else { (220, 220, 226) };
-        // Measure wrapped height.
+
         SelectObject(mem, font.into());
         let mut measure = rect(ds.s(36), y, w - ds.s(72), ds.s(200));
         let mut buf = wide(&line);
@@ -2333,10 +2224,9 @@ unsafe fn dialog_paint(hwnd: HWND, ds: &mut DialogState) {
         y += height.max(ds.s(22)) + ds.s(10);
     }
 
-    // Buttons; the default (Aplicar/OK) gets a brighter border.
     let rects = ds.button_rects(w, h);
     for (i, r) in rects.iter().enumerate() {
-        // Reuse main button drawing with a temporary State-like scale via ds.
+
         fill(mem, r, if ds.hover == Some(i) { BTN_HOVER } else { BTN_BG });
         let border = if i == ds.default_result && ds.buttons.len() > 1 { TEXT } else { BTN_BORDER };
         let pen: HPEN = CreatePen(PS_SOLID, 1, rgb(border.0, border.1, border.2));
@@ -2430,8 +2320,8 @@ unsafe extern "system" fn dialog_proc(hwnd: HWND, msg: u32, wparam: WPARAM, lpar
         WM_KEYDOWN => {
             let ds = &mut *(GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *mut DialogState);
             match wparam.0 as u32 {
-                0x1B => ds.result = Some(ds.close_result),   // Esc
-                0x0D => ds.result = Some(ds.default_result), // Enter
+                0x1B => ds.result = Some(ds.close_result),
+                0x0D => ds.result = Some(ds.default_result),
                 _ => return DefWindowProcW(hwnd, msg, wparam, lparam),
             }
             LRESULT(0)
@@ -2476,9 +2366,7 @@ fn show_dialog(
 
         let dpi = st.dpi;
         let s = |v: i32| v * dpi as i32 / 96;
-        // A caixinha mantém o tamanho dela mesmo com a janela
-        // minúscula: pode passar um pouco da janela, centralizada e
-        // inteira na tela, sem cortar texto nem botões.
+
         let mut parent_rect = RECT::default();
         let _ = GetWindowRect(parent, &mut parent_rect);
         let work = work_area_near(config::WindowGeometry {
@@ -2490,8 +2378,7 @@ fn show_dialog(
         });
         let width = s(560).min((work.2 - work.0 - s(16)).max(s(300)));
         let fonts = Fonts::new(dpi);
-        // Height: centered title + measured lines + buttons, so no
-        // empty gap is left above the buttons whatever the wrap is.
+
         let mut height = s(76) + s(18) + s(42) + s(26);
         let measure_dc = GetDC(Some(parent));
         for (line, bold) in lines {
@@ -2521,8 +2408,6 @@ fn show_dialog(
         let y = (parent_rect.top + ((parent_rect.bottom - parent_rect.top) - height) / 2)
             .clamp(work.1, (work.3 - height).max(work.1));
 
-        // Botões acompanham o texto da língua, sem cortar: largura
-        // pelo rótulo mais longo, limitada à caixinha.
         let measure_dc = GetDC(Some(parent));
         let widest = buttons
             .iter()
@@ -2590,9 +2475,7 @@ fn show_dialog(
 }
 
 fn load_owl() -> (HBITMAP, *mut u8, Option<crate::owl_anim::OwlAnim>) {
-    // Corujinha animada embutida em alta resolução (228x270, quadro base
-    // já desenhado); se algo der errado, o rodapé fica sem coruja e o
-    // resto funciona.
+
     let anim = crate::owl_anim::OwlAnim::load();
     let (w, h) = anim.as_ref().map(|a| (a.width as i32, a.height as i32)).unwrap_or((228, 270));
     unsafe {
@@ -2607,9 +2490,6 @@ fn load_owl() -> (HBITMAP, *mut u8, Option<crate::owl_anim::OwlAnim>) {
     }
 }
 
-/// Garante o bitmap da corujinha já reduzido para o tamanho exato da tela
-/// (recria só quando o tamanho muda, ex.: troca de DPI) e atualiza os
-/// pixels a partir do quadro em alta resolução.
 unsafe fn ensure_owl_small(st: &mut State, w: i32, h: i32) {
     if st.owl_small_w != w || st.owl_small_h != h || st.owl_small.is_invalid() {
         if !st.owl_small.is_invalid() {
@@ -2630,12 +2510,10 @@ unsafe fn ensure_owl_small(st: &mut State, w: i32, h: i32) {
     }
 }
 
-/// Avança um quadro da corujinha e redesenha só o cantinho dela no
-/// rodapé (sem repintar a janela inteira 15 vezes por segundo).
 unsafe fn advance_owl(hwnd: HWND, st: &mut State) {
     let Some(anim) = &st.owl_anim else { return };
     if st.dialog_open || IsIconic(hwnd).as_bool() || !IsWindowVisible(hwnd).as_bool() {
-        // Pausada: tenta de novo daqui a pouco, sem avançar o quadro.
+
         SetTimer(Some(hwnd), TIMER_OWL, 250, None);
         return;
     }
@@ -2645,7 +2523,7 @@ unsafe fn advance_owl(hwnd: HWND, st: &mut State) {
         let _ = anim.apply_frame(st.owl_frame, dst);
     }
     SetTimer(Some(hwnd), TIMER_OWL, anim.duration_ms(st.owl_frame), None);
-    // Redesenha só a corujinha, no mesmo lugar/tamanho do paint.
+
     let mut client = RECT::default();
     let _ = GetClientRect(hwnd, &mut client);
     let foot = st.footer_h();
@@ -2663,10 +2541,6 @@ unsafe fn advance_owl(hwnd: HWND, st: &mut State) {
     let _ = ReleaseDC(Some(hwnd), hdc);
 }
 
-/// Tamanho/posição lembrados ficam no registro do usuário
-/// (HKCU\Software\NET Blocker): não dependem do exe (pode deletar e
-/// baixar de novo) nem do fundo instalado. Falha aqui nunca impede
-/// abrir: sem registro, abre no tamanho padrão centralizado.
 const WINDOW_KEY: &str = r"Software\NET Blocker";
 
 unsafe fn load_window_geometry() -> Option<config::WindowGeometry> {
@@ -2716,8 +2590,7 @@ unsafe fn save_window_geometry(hwnd: HWND) {
     if GetWindowPlacement(hwnd, &mut placement).is_err() {
         return;
     }
-    // rcNormalPosition é o tamanho restaurado, mesmo maximizada: ao
-    // reabrir maximizada, restaurar volta para onde ele deixou.
+
     let r = placement.rcNormalPosition;
     let geo = config::WindowGeometry {
         x: r.left,
@@ -2759,8 +2632,6 @@ unsafe fn save_window_geometry(hwnd: HWND) {
     let _ = RegCloseKey(key);
 }
 
-/// Área útil do monitor mais próximo do retângulo lembrado, para a
-/// janela reabrir visível mesmo se a tela mudou.
 unsafe fn work_area_near(geo: config::WindowGeometry) -> (i32, i32, i32, i32) {
     let r = rect(geo.x, geo.y, geo.w, geo.h);
     let monitor = windows::Win32::Graphics::Gdi::MonitorFromRect(
@@ -2783,8 +2654,7 @@ pub fn run() {
     unsafe {
         let _ = SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
         let class = wide(CLASS_NAME);
-        // Instância única por mutex nomeado (não confunde com outra janela):
-        // clicar no exe de novo só reabre a janela escondida do fundo.
+
         let mutex_name = wide("Local\\NETBlockerJanela");
         SetLastError(WIN32_ERROR(0));
         let mutex = match CreateMutexW(None, false, PCWSTR(mutex_name.as_ptr())) {
@@ -2833,8 +2703,7 @@ pub fn run() {
             0 => 96,
             d => d,
         };
-        // Configuração protegida (a aplicada) fundida com a local:
-        // migração sem perder escolhas, adicionados e conhecidos.
+
         let cfg = match crate::system::load_protected() {
             Some(protected) => config::merge_configs(protected, config::load()),
             None => config::load(),
@@ -2849,8 +2718,7 @@ pub fn run() {
             applied.insert(k.clone(), choice);
         }
         let (owl_bmp, owl_bits, owl_anim) = load_owl();
-        // Língua salva na configuração; primeira abertura, a do
-        // Windows se for uma das 10, senão English.
+
         let lang = cfg
             .idioma
             .as_deref()
@@ -2896,8 +2764,7 @@ pub fn run() {
             widths,
         });
         let s = |v: i32| v * dpi as i32 / 96;
-        // Reabre no tamanho/posição que ele deixou; sem lembrança (ou
-        // se a tela mudou), padrão centralizado e sempre visível.
+
         let remembered = load_window_geometry().map(|geo| {
             config::fit_window_geometry(geo, work_area_near(geo), s(crate::layout::MIN_WINDOW_W), s(crate::layout::MIN_WINDOW_H))
         });
@@ -2942,10 +2809,9 @@ pub fn run() {
             return;
         }
 
-        // Shadow + rounded corners with the custom frame.
         let margins = MARGINS { cxLeftWidth: 1, cxRightWidth: 1, cyTopHeight: 1, cyBottomHeight: 1 };
         let _ = DwmExtendFrameIntoClientArea(hwnd, &margins);
-        let corner: u32 = 2; // DWMWCP_ROUND
+        let corner: u32 = 2;
         let _ = DwmSetWindowAttribute(
             hwnd,
             DWMWINDOWATTRIBUTE(33),
@@ -2969,7 +2835,7 @@ pub fn run() {
             );
             position_search_edit(hwnd, &st);
         }
-        // Mostra a janela primeiro; a identificação vem logo em seguida.
+
         let _ = ShowWindow(hwnd, if start_maximized { SW_MAXIMIZE } else { SW_SHOWNORMAL });
         let _ = UpdateWindow(hwnd);
         let _ = SetForegroundWindow(hwnd);
@@ -2992,7 +2858,7 @@ pub fn run() {
             let _ = TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
-        // Keep the state alive until the loop ends.
+
         drop(st);
         let _ = CloseHandle(mutex);
     }

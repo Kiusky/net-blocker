@@ -1,7 +1,3 @@
-//! Lado Windows: fundo instalado (serviço), regras do Firewall
-//! via COM, ajudante elevado e vigia leve. Sem shell, sem netsh, sem
-//! baixar nada, sem abrir porta. Só mexe nas regras com o prefixo dele.
-
 use crate::config::{self, ApplyRequest, Config};
 use crate::i18n::{fmt, Lang};
 use crate::enumerate::{discover_installed, enumerate_processes, enumerate_services, fill_service_binaries, wide};
@@ -72,8 +68,6 @@ fn code_hex(e: &windows::core::Error) -> String {
     format!("{:#010x}", e.code().0 as u32)
 }
 
-/// Língua gravada na configuração protegida (a da última aplicação);
-/// sem ela, English. É a língua dos registros do fundo.
 fn protected_lang() -> Lang {
     load_protected()
         .and_then(|c| c.idioma)
@@ -122,9 +116,6 @@ pub fn is_admin() -> bool {
     }
 }
 
-/// Pasta protegida: Sistema e Administradores com acesso total, usuários
-/// comuns só leem/executam. A janela lê a configuração; só o ajudante
-/// elevado e o serviço escrevem.
 fn protect_path(path: &Path, lang: Lang) -> Result<(), String> {
     let t = lang.texts();
     let sddl = wide("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FRFX;;;BU)");
@@ -165,14 +156,11 @@ fn protect_path(path: &Path, lang: Lang) -> Result<(), String> {
     }
 }
 
-// ---------- Firewall (COM) ----------
-
 struct ComGuard(bool);
 impl ComGuard {
     fn init() -> Self {
         let hr = unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) };
-        // S_FALSE = já inicializado neste thread; RPC_E_CHANGED_MODE = já
-        // inicializado de outro jeito, mas dá para usar mesmo assim.
+
         ComGuard(hr.is_ok())
     }
 }
@@ -192,7 +180,6 @@ fn fw_policy(lang: Lang) -> Result<INetFwPolicy2, String> {
     }
 }
 
-/// Nomes das regras que são nossas (prefixo dele). Regra alheia nunca entra.
 fn own_rule_names(policy: &INetFwPolicy2, lang: Lang) -> Result<Vec<String>, String> {
     let t = lang.texts();
     unsafe {
@@ -226,7 +213,7 @@ fn own_rule_names(policy: &INetFwPolicy2, lang: Lang) -> Result<Vec<String>, Str
                     }
                 }
             }
-            // Libera o VARIANT (IDispatch) sem vazar referência.
+
             let inner = &mut variant.Anonymous.Anonymous;
             let _ = std::mem::ManuallyDrop::take(&mut inner.Anonymous.pdispVal);
         }
@@ -249,11 +236,10 @@ fn add_rule(policy: &INetFwPolicy2, spec: &RuleSpec, lang: Lang) -> Result<(), S
         set(rule.SetDescription(&BSTR::from(t.firewall_rule_desc)))?;
         set(rule.SetApplicationName(&BSTR::from(spec.app_path.as_str())))?;
         if let Some(svc) = &spec.service_name {
-            // Restrição pelo nome do serviço: não bloqueia os outros
-            // serviços que dividem o mesmo svchost.exe.
+
             set(rule.SetServiceName(&BSTR::from(svc.as_str())))?;
         }
-        set(rule.SetProtocol(256))?; // qualquer protocolo
+        set(rule.SetProtocol(256))?;
         set(rule.SetRemoteAddresses(&BSTR::from(internet_remote_addresses().as_str())))?;
         set(rule.SetDirection(match spec.direction {
             Direction::In => NET_FW_RULE_DIR_IN,
@@ -266,7 +252,7 @@ fn add_rule(policy: &INetFwPolicy2, spec: &RuleSpec, lang: Lang) -> Result<(), S
         rules
             .Add(&rule)
             .map_err(|e| fmt(t.firewall_refused, &[("path", &spec.app_path), ("code", &code_hex(&e))]))?;
-        // Confere que a regra ficou como o planejado.
+
         let saved = rules
             .Item(&BSTR::from(spec.name.as_str()))
             .map_err(|_| fmt(t.firewall_not_confirmed, &[("path", &spec.app_path)]))?;
@@ -285,7 +271,6 @@ fn add_rule(policy: &INetFwPolicy2, spec: &RuleSpec, lang: Lang) -> Result<(), S
     }
 }
 
-/// A regra existente já está exatamente como o planejado?
 fn rule_matches(policy: &INetFwPolicy2, spec: &RuleSpec) -> bool {
     unsafe {
         let Ok(rules) = policy.Rules() else { return false };
@@ -318,9 +303,6 @@ fn rule_matches(policy: &INetFwPolicy2, spec: &RuleSpec) -> bool {
     }
 }
 
-/// Deixa o Firewall exatamente com as regras planejadas (só as nossas):
-/// remove as nossas que sobraram, cria as que faltam e só recria a que
-/// estiver diferente — o vigia não abre janela sem bloqueio a cada ciclo.
 pub fn sync_rules(plan: &[RuleSpec], lang: Lang) -> Result<(), String> {
     let t = lang.texts();
     let _com = ComGuard::init();
@@ -355,8 +337,6 @@ pub fn sync_rules(plan: &[RuleSpec], lang: Lang) -> Result<(), String> {
 pub fn remove_all_rules(lang: Lang) -> Result<(), String> {
     sync_rules(&[], lang)
 }
-
-// ---------- Serviço (SCM) ----------
 
 struct ScHandle(SC_HANDLE);
 impl Drop for ScHandle {
@@ -446,8 +426,6 @@ fn service_binary_command() -> String {
     format!("\"{}\" --service", service_exe_path().display())
 }
 
-/// Cria o serviço se não existe; se existe, atualiza o caminho/tipo.
-/// Automático, LocalSystem, sem bandeja, sem janela.
 fn ensure_service(scm: &ScHandle, lang: Lang) -> Result<ScHandle, String> {
     let t = lang.texts();
     let command = wide(&service_binary_command());
@@ -515,8 +493,6 @@ fn delete_service(scm: &ScHandle, lang: Lang) -> Result<(), String> {
     Ok(())
 }
 
-// ---------- Aplicar / remover (ajudante elevado) ----------
-
 fn validate_config(cfg: &Config, lang: Lang) -> Result<Vec<RuleSpec>, String> {
     let t = lang.texts();
     if cfg.grupos.len() > 5000 {
@@ -527,7 +503,7 @@ fn validate_config(cfg: &Config, lang: Lang) -> Result<Vec<RuleSpec>, String> {
             return Err(fmt(t.config_invalid, &[("name", &g.nome)]));
         }
     }
-    // Nunca bloquear o próprio fundo nem nada dentro da pasta dele.
+
     let install = normalize_path(&install_dir().to_string_lossy());
     for g in &cfg.grupos {
         let mut paths: Vec<&str> = g.exes.iter().map(|e| e.exe.as_str()).collect();
@@ -565,9 +541,6 @@ fn copy_atomic(src: &Path, dst: &Path, lang: Lang) -> Result<(), String> {
     Ok(())
 }
 
-/// Aplica a configuração: instala/atualiza o fundo protegido, grava a
-/// configuração, sincroniza as regras e deixa o serviço rodando. Se algo
-/// falhar no meio, tenta voltar ao estado anterior e diz o que aconteceu.
 pub fn apply_config(cfg: &Config, lang: Lang) -> Result<String, String> {
     let t = lang.texts();
     if !is_admin() {
@@ -630,7 +603,7 @@ pub fn apply_config(cfg: &Config, lang: Lang) -> Result<String, String> {
             })
         }
         Err(err) => {
-            // Volta ao estado anterior o máximo possível.
+
             let mut rollback_notes = Vec::new();
             if let Err(e) = sync_rules(&old_plan, lang) {
                 rollback_notes.push(fmt(t.rollback_rules, &[("error", &e)]));
@@ -670,8 +643,6 @@ pub fn apply_config(cfg: &Config, lang: Lang) -> Result<String, String> {
     }
 }
 
-/// Padrão + Aplicar: tira as regras, para e apaga o serviço e remove a
-/// cópia/configuração instaladas. Depois disso, aplicar de novo reinstala.
 pub fn remove_all(lang: Lang) -> Result<String, String> {
     let t = lang.texts();
     if !is_admin() {
@@ -693,7 +664,7 @@ pub fn remove_all(lang: Lang) -> Result<String, String> {
         remove_all_rules(lang)?;
         let scm = open_scm(lang)?;
         delete_service(&scm, lang)?;
-        // Serviço apagado pode demorar a liberar o arquivo; tenta algumas vezes.
+
         for _ in 0..25 {
             let a = std::fs::remove_file(service_exe_path());
             let b = std::fs::remove_file(protected_config_path());
@@ -715,7 +686,7 @@ pub fn remove_all(lang: Lang) -> Result<String, String> {
     match attempt {
         Ok(()) => Ok(t.reset_done.to_string()),
         Err(err) => {
-            // Se ainda havia configuração, tenta manter o estado anterior.
+
             if old_config.is_some() {
                 let _ = sync_rules(&old_plan, lang);
                 if let Ok(scm) = open_scm(lang) {
@@ -730,11 +701,8 @@ pub fn remove_all(lang: Lang) -> Result<String, String> {
     }
 }
 
-/// Entrada do ajudante elevado: lê o pedido, executa, grava o resultado.
-/// Nunca mostra janela; quem mostra a mensagem é a janela principal.
 pub fn run_helper(request_path: &Path, result_path: &Path) -> i32 {
-    // A língua vem no pedido; se nem o pedido der para ler, tenta a
-    // gravada na configuração protegida e, por último, English.
+
     let text = std::fs::read_to_string(request_path).unwrap_or_default();
     let lang = serde_json::from_str::<serde_json::Value>(&text)
         .ok()
@@ -775,8 +743,6 @@ pub fn run_helper(request_path: &Path, result_path: &Path) -> i32 {
     if ok { 0 } else { 1 }
 }
 
-// ---------- Vigia do serviço ----------
-
 static STOP_EVENT: AtomicUsize = AtomicUsize::new(0);
 static STATUS_HANDLE: AtomicUsize = AtomicUsize::new(0);
 
@@ -815,12 +781,10 @@ unsafe extern "system" fn service_handler(
             0
         }
         SERVICE_CONTROL_INTERROGATE => 0,
-        _ => 120, // ERROR_CALL_NOT_IMPLEMENTED
+        _ => 120,
     }
 }
 
-/// Aprende exes novos de aplicativo negado (processo filho com exe novo)
-/// e atualiza os conhecidos. Devolve true se a configuração mudou.
 fn learn(cfg: &mut Config, installed: &[CatalogApp]) -> bool {
     let mut cache: HashMap<String, Option<String>> = HashMap::new();
     let procs = enumerate_processes(&mut cache);
@@ -838,7 +802,7 @@ fn learn(cfg: &mut Config, installed: &[CatalogApp]) -> bool {
     let groups = group_processes(&procs, &services, &cfg.adicionados, &catalog);
 
     let mut changed = false;
-    // Conhecidos: programa aberto uma vez continua na lista.
+
     for app in known_from_groups(&groups) {
         if normalize_path(&app.exe_path)
             == normalize_path(&service_exe_path().to_string_lossy())
@@ -852,9 +816,6 @@ fn learn(cfg: &mut Config, installed: &[CatalogApp]) -> bool {
         }
     }
 
-    // Exe novo dentro de grupo negado entra no bloqueio (salvo exceção
-    // explícita já gravada). Também cobre filho que o agrupamento separou
-    // mas cujo pai é um exe negado.
     let denied_exes: HashSet<String> = cfg
         .grupos
         .iter()
@@ -904,7 +865,7 @@ fn learn(cfg: &mut Config, installed: &[CatalogApp]) -> bool {
                 }
             }
         }
-        // Filhos de exe negado deste grupo.
+
         let own: HashSet<String> = g.exes.iter().map(|e| normalize_path(&e.exe)).collect();
         if own.iter().any(|e| denied_exes.contains(e)) {
             for p in &procs {
@@ -964,7 +925,7 @@ fn service_worker() {
         } else {
             log_msg(protected_lang().texts().watcher_no_config);
         }
-        // Dorme 30 s, acordando na hora se mandarem parar.
+
         let waited = unsafe { WaitForSingleObject(stop, 30_000) };
         if waited == WAIT_OBJECT_0 {
             break;
@@ -996,8 +957,6 @@ unsafe extern "system" fn service_main(_argc: u32, _argv: *mut PWSTR) {
     }
 }
 
-/// Modo serviço: chamado pelo Windows com `--service`. Se alguém clicar
-/// na cópia instalada, o dispatcher falha e registramos sem janela.
 pub fn run_service() -> i32 {
     let mut name = wide(SERVICE_NAME);
     let table = [

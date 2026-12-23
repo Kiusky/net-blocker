@@ -1,8 +1,3 @@
-//! Textos do programa nas 10 línguas. Toda frase que a pessoa vê
-//! (janela, avisos, erros, ajudante elevado e fundo) sai daqui;
-//! nomes de programas e serviços continuam como o Windows entrega.
-//! Modelos usam marcadores como {name}, trocados em `fmt`.
-
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Lang {
     En,
@@ -31,7 +26,7 @@ pub const LANGS: [Lang; 10] = [
 ];
 
 impl Lang {
-    /// Nome da língua nela mesma, como aparece no seletor.
+
     pub fn native_name(self) -> &'static str {
         match self {
             Lang::En => "English",
@@ -67,9 +62,6 @@ impl Lang {
         LANGS.iter().copied().find(|l| l.code() == primary)
     }
 
-    /// Língua do Windows pelo identificador primário (LANGID & 0x3FF):
-    /// pt-BR e pt-PT caem em Português, en-US em English etc. Língua
-    /// fora das 10 abre em English.
     pub fn from_primary_langid(id: u16) -> Lang {
         match id & 0x3ff {
             0x09 => Lang::En,
@@ -101,8 +93,6 @@ impl Lang {
         }
     }
 
-    /// Contagem de processos com singular/plural certo da língua
-    /// (russo tem três formas; japonês/coreano/chinês, uma só).
     pub fn process_count(self, n: usize) -> String {
         let t = self.texts();
         let template = match self {
@@ -124,7 +114,6 @@ impl Lang {
     }
 }
 
-/// Troca marcadores {nome} pelos valores, na ordem dada.
 pub fn fmt(template: &str, args: &[(&str, &str)]) -> String {
     let mut out = template.to_string();
     for (key, value) in args {
@@ -243,8 +232,7 @@ pub struct Texts {
 }
 
 impl Texts {
-    /// Todos os textos, para o teste de completude conferir que
-    /// nenhuma língua ficou sem frase nem sem marcador.
+
     #[cfg(test)]
     pub fn all(&self) -> Vec<&'static str> {
         vec![
@@ -1498,9 +1486,7 @@ mod tests {
 
     #[test]
     fn windows_language_picks_closest_supported() {
-        // LANGIDs reais: pt-BR 0x0416, en-US 0x0409, es-ES 0x0C0A,
-        // ru-RU 0x0419, de-DE 0x0407, fr-FR 0x040C, it-IT 0x0410,
-        // ja-JP 0x0411, ko-KR 0x0412, zh-CN 0x0804.
+
         assert_eq!(Lang::from_primary_langid(0x0416), Lang::Pt);
         assert_eq!(Lang::from_primary_langid(0x0409), Lang::En);
         assert_eq!(Lang::from_primary_langid(0x0c0a), Lang::Es);
@@ -1511,7 +1497,7 @@ mod tests {
         assert_eq!(Lang::from_primary_langid(0x0411), Lang::Ja);
         assert_eq!(Lang::from_primary_langid(0x0412), Lang::Ko);
         assert_eq!(Lang::from_primary_langid(0x0804), Lang::Zh);
-        // Fora das 10 (ex.: neerlandês 0x0413) abre em English.
+
         assert_eq!(Lang::from_primary_langid(0x0413), Lang::En);
     }
 
@@ -1524,8 +1510,7 @@ mod tests {
         assert_eq!(Lang::En.process_count(2), "2 processes");
         assert_eq!(Lang::Fr.process_count(0), "0 processus");
         assert_eq!(Lang::Fr.process_count(1), "1 processus");
-        // Russo: 1 процесс, 2-4 процесса, 5+ процессов, com as
-        // exceções do 11-14 e a volta no 21/22.
+
         assert_eq!(Lang::Ru.process_count(1), "1 процесс");
         assert_eq!(Lang::Ru.process_count(2), "2 процесса");
         assert_eq!(Lang::Ru.process_count(4), "4 процесса");

@@ -1,7 +1,3 @@
-//! Planejamento puro das regras: quais exes/serviços ganham regra de
-//! bloqueio e quais faixas de endereço são "internet" (públicas), deixando
-//! a rede de casa passar. Sem Windows aqui dentro, para testar no Linux.
-
 use crate::config::GrupoAplicado;
 use crate::i18n::{fmt, Lang};
 use crate::model::{file_name, normalize_path};
@@ -22,7 +18,6 @@ pub struct RuleSpec {
     pub direction: Direction,
 }
 
-/// Hash estável (FNV-1a 64) para o nome da regra não mudar entre versões.
 pub fn stable_hash(s: &str) -> String {
     let mut h: u64 = 0xcbf2_9ce4_8422_2325;
     for b in s.as_bytes() {
@@ -42,8 +37,6 @@ fn rule_name(kind: &str, identity: &str, dir: Direction) -> String {
     format!("{RULE_PREFIX}{kind} {} {suffix}", stable_hash(identity))
 }
 
-/// Caminho de exe aceitável para virar regra: absoluto, .exe, sem aspas
-/// nem caracteres de controle. Nada disso vai para shell — é só validação.
 pub fn valid_exe_path(p: &str) -> bool {
     let p = p.trim();
     if p.len() < 7 || p.len() > 1024 {
@@ -68,17 +61,14 @@ pub fn valid_service_name(n: &str) -> bool {
         && !n.eq_ignore_ascii_case("NETBlocker")
 }
 
-/// Planeja as regras a partir dos grupos aplicados. Devolve erro (lista de
-/// mensagens na língua da janela) quando aplicar bloquearia algo errado ou
-/// não dá para cobrir com segurança — nesses casos nada deve ser aplicado.
 pub fn plan_rules(groups: &[GrupoAplicado], lang: Lang) -> Result<Vec<RuleSpec>, Vec<String>> {
     let t = lang.texts();
     let mut errors: Vec<String> = Vec::new();
-    // exe normalizado -> (caminho original, chave do grupo que bloqueia)
+
     let mut blocked: BTreeMap<String, (String, String)> = BTreeMap::new();
-    // exe normalizado -> grupos que marcaram Permitir/Padrão explícito nele
+
     let mut explicit_allow: HashMap<String, BTreeSet<String>> = HashMap::new();
-    let mut service_rules: Vec<(String, String)> = Vec::new(); // (serviço, exe)
+    let mut service_rules: Vec<(String, String)> = Vec::new();
 
     for g in groups {
         let app_choice = g.escolha.as_str();
@@ -111,7 +101,7 @@ pub fn plan_rules(groups: &[GrupoAplicado], lang: Lang) -> Result<Vec<RuleSpec>,
             let norm = normalize_path(&e.exe);
             match e.escolha.as_deref() {
                 Some("permitir") | Some("padrao") => {
-                    // Exceção explícita dentro do aplicativo negado.
+
                     explicit_allow.entry(norm).or_default().insert(g.chave.clone());
                 }
                 Some("negar") => {
@@ -126,8 +116,6 @@ pub fn plan_rules(groups: &[GrupoAplicado], lang: Lang) -> Result<Vec<RuleSpec>,
         }
     }
 
-    // Mesmo exe com Permitir explícito num grupo e Negar vindo de outro:
-    // conflito de verdade, avisar em vez de decidir calado.
     for (norm, (_, blocker_group)) in &blocked {
         if let Some(allow_groups) = explicit_allow.get(norm) {
             if allow_groups.iter().any(|k| k != blocker_group) {
@@ -135,7 +123,7 @@ pub fn plan_rules(groups: &[GrupoAplicado], lang: Lang) -> Result<Vec<RuleSpec>,
             }
         }
     }
-    // Exceção explícita do próprio grupo tira o exe do bloqueio.
+
     blocked.retain(|norm, (_, group)| {
         !explicit_allow
             .get(norm)
@@ -167,8 +155,7 @@ pub fn plan_rules(groups: &[GrupoAplicado], lang: Lang) -> Result<Vec<RuleSpec>,
             rules.push(RuleSpec {
                 name: rule_name("servico", &svc.to_lowercase(), dir),
                 app_path: exe.clone(),
-                // ServiceName só separa serviços dentro do svchost; fora
-                // dele o caminho do exe já identifica o serviço.
+
                 service_name: if file_name(&exe).eq_ignore_ascii_case("svchost.exe") {
                     Some(svc.clone())
                 } else {
@@ -182,26 +169,22 @@ pub fn plan_rules(groups: &[GrupoAplicado], lang: Lang) -> Result<Vec<RuleSpec>,
     Ok(rules)
 }
 
-// ---------- Faixas de internet (públicas) ----------
-
-/// Faixas IPv4 que NÃO são internet: loopback, rede de casa/privada,
-/// link-local, CGNAT, multicast, reservadas e de documentação/teste.
 const IPV4_NON_INTERNET: &[(u32, u32)] = &[
-    (0x0000_0000, 8),   // 0.0.0.0/8 "esta rede"
-    (0x0A00_0000, 8),   // 10.0.0.0/8 privada
-    (0x6440_0000, 10),  // 100.64.0.0/10 CGNAT
-    (0x7F00_0000, 8),   // 127.0.0.0/8 loopback
-    (0xA9FE_0000, 16),  // 169.254.0.0/16 link-local
-    (0xAC10_0000, 12),  // 172.16.0.0/12 privada
-    (0xC000_0000, 24),  // 192.0.0.0/24 especial (NAT64/DNS64 etc.)
-    (0xC000_0200, 24),  // 192.0.2.0/24 documentação
-    (0xC058_6300, 24),  // 192.88.99.0/24 6to4 relay (depreciado)
-    (0xC0A8_0000, 16),  // 192.168.0.0/16 privada
-    (0xC612_0000, 15),  // 198.18.0.0/15 benchmark
-    (0xC633_6400, 24),  // 198.51.100.0/24 documentação
-    (0xCB00_7100, 24),  // 203.0.113.0/24 documentação
-    (0xE000_0000, 4),   // 224.0.0.0/4 multicast
-    (0xF000_0000, 4),   // 240.0.0.0/4 reservado + broadcast
+    (0x0000_0000, 8),
+    (0x0A00_0000, 8),
+    (0x6440_0000, 10),
+    (0x7F00_0000, 8),
+    (0xA9FE_0000, 16),
+    (0xAC10_0000, 12),
+    (0xC000_0000, 24),
+    (0xC000_0200, 24),
+    (0xC058_6300, 24),
+    (0xC0A8_0000, 16),
+    (0xC612_0000, 15),
+    (0xC633_6400, 24),
+    (0xCB00_7100, 24),
+    (0xE000_0000, 4),
+    (0xF000_0000, 4),
 ];
 
 fn complement_v4() -> Vec<(u32, u32)> {
@@ -232,14 +215,11 @@ pub fn ipv4_is_internet(ip: Ipv4Addr) -> bool {
     complement_v4().iter().any(|&(a, b)| v >= a && v <= b)
 }
 
-/// IPv6 de internet: unicast global 2000::/3, menos as faixas especiais
-/// de documentação/benchmark/ORCHID dentro dele. Loopback, ULA (rede de
-/// casa), link-local e multicast ficam fora — passam.
 const IPV6_SPECIAL_IN_GLOBAL: &[(u128, u32)] = &[
-    (0x2001_0002_0000_0000_0000_0000_0000_0000, 48), // 2001:2::/48 benchmark
-    (0x2001_0DB8_0000_0000_0000_0000_0000_0000, 32), // 2001:db8::/32 documentação
-    (0x2001_0010_0000_0000_0000_0000_0000_0000, 28), // 2001:10::/28 ORCHID (depreciado)
-    (0x2001_0020_0000_0000_0000_0000_0000_0000, 28), // 2001:20::/28 ORCHIDv2
+    (0x2001_0002_0000_0000_0000_0000_0000_0000, 48),
+    (0x2001_0DB8_0000_0000_0000_0000_0000_0000, 32),
+    (0x2001_0010_0000_0000_0000_0000_0000_0000, 28),
+    (0x2001_0020_0000_0000_0000_0000_0000_0000, 28),
 ];
 
 fn complement_v6() -> Vec<(u128, u128)> {
@@ -272,7 +252,6 @@ pub fn ipv6_is_internet(ip: Ipv6Addr) -> bool {
     complement_v6().iter().any(|&(a, b)| v >= a && v <= b)
 }
 
-/// Texto das faixas públicas para o RemoteAddresses da regra do Firewall.
 pub fn internet_remote_addresses() -> String {
     let mut parts: Vec<String> = Vec::new();
     for (a, b) in complement_v4() {

@@ -56,7 +56,6 @@ fn process_path(pid: u32) -> Option<String> {
     }
 }
 
-/// Friendly name from the exe version info (FileDescription, then ProductName).
 pub fn friendly_name(path: &str) -> Option<String> {
     unsafe {
         let wpath = wide(path);
@@ -76,7 +75,7 @@ pub fn friendly_name(path: &str) -> Option<String> {
         {
             return None;
         }
-        // Translation table: language + codepage pairs.
+
         let mut trans_ptr: *mut core::ffi::c_void = std::ptr::null_mut();
         let mut trans_len = 0u32;
         let sub = wide(r"\VarFileInfo\Translation");
@@ -183,7 +182,7 @@ pub fn enumerate_services() -> Vec<ServiceInfo> {
         let mut bytes_needed = 0u32;
         let mut count = 0u32;
         let mut resume = 0u32;
-        // First call to learn the buffer size (expected to fail).
+
         let _ = EnumServicesStatusExW(
             scm,
             SC_ENUM_PROCESS_INFO,
@@ -196,8 +195,7 @@ pub fn enumerate_services() -> Vec<ServiceInfo> {
             PCWSTR::null(),
         );
         if bytes_needed > 0 {
-            // Buffer alinhado: as entradas contêm ponteiros, um Vec<u8>
-            // não garante o alinhamento que a estrutura exige.
+
             let words = (bytes_needed as usize).div_ceil(8);
             let mut buf_words = vec![0u64; words];
             let mut buf: &mut [u8] = std::slice::from_raw_parts_mut(
@@ -223,8 +221,7 @@ pub fn enumerate_services() -> Vec<ServiceInfo> {
                     count as usize,
                 );
                 for e in entries {
-                    // Rodando ou parado: todos entram; parado fica com
-                    // pid 0 e aparece na lista com 0 processos.
+
                     let pid = e.ServiceStatusProcess.dwProcessId;
                     let name = if e.lpServiceName.is_null() {
                         String::new()
@@ -247,7 +244,7 @@ pub fn enumerate_services() -> Vec<ServiceInfo> {
 
 fn env_lookup(var: &str) -> Option<String> {
     std::env::var(var).ok().or_else(|| {
-        // Variáveis do Windows não diferenciam maiúsculas.
+
         std::env::vars().find(|(k, _)| k.eq_ignore_ascii_case(var)).map(|(_, v)| v)
     })
 }
@@ -256,9 +253,6 @@ fn expand(s: &str) -> String {
     expand_env(s, &env_lookup)
 }
 
-/// Preenche o caminho do exe de cada serviço via QueryServiceConfig,
-/// usando o cache (nome interno minúsculo -> caminho ou None). Só consulta
-/// quem ainda não está no cache, para a atualização de 3 s não pesar.
 pub fn fill_service_binaries(
     services: &mut [ServiceInfo],
     cache: &mut HashMap<String, Option<String>>,
@@ -340,8 +334,6 @@ fn push_candidate(out: &mut Vec<CatalogApp>, name: &str, raw_path: &str) {
     out.push(CatalogApp { name: name.to_string(), exe_path: path });
 }
 
-/// Atalhos .lnk do Menu Iniciar (usuário e todos os usuários), resolvendo
-/// o alvo direto do arquivo do atalho.
 fn discover_start_menu(out: &mut Vec<CatalogApp>) {
     let mut roots = Vec::new();
     if let Some(pd) = env_lookup("ProgramData") {
@@ -458,7 +450,7 @@ fn reg_string(key: &RegKey, value: Option<&str>) -> Option<String> {
         if err.is_err() {
             return None;
         }
-        // REG_SZ (1) e REG_EXPAND_SZ (2): texto UTF-16 terminado em zero.
+
         if ty.0 != 1 && ty.0 != 2 {
             return None;
         }
@@ -497,7 +489,6 @@ fn reg_dword(key: &RegKey, value: &str) -> Option<u32> {
     }
 }
 
-/// App Paths: chave por exe, valor padrão é o caminho do exe.
 fn discover_app_paths(out: &mut Vec<CatalogApp>, friendly_cache: &mut HashMap<String, Option<String>>) {
     for (root, sub) in [
         (HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths"),
@@ -525,9 +516,6 @@ fn discover_app_paths(out: &mut Vec<CatalogApp>, friendly_cache: &mut HashMap<St
     }
 }
 
-/// Registro de programas instalados: só entra quando o DisplayIcon aponta
-/// com segurança para um exe existente. Componente de sistema e item sem
-/// exe identificável ficam fora (nada de inventar exe a partir de pasta).
 fn discover_uninstall(out: &mut Vec<CatalogApp>) {
     for (root, sub) in [
         (HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall"),
@@ -542,7 +530,7 @@ fn discover_uninstall(out: &mut Vec<CatalogApp>) {
             }
             let Some(display) = reg_string(&subkey, Some("DisplayName")) else { continue };
             let Some(icon) = reg_string(&subkey, Some("DisplayIcon")) else { continue };
-            // DisplayIcon: "C:\...\app.exe,0" (índice depois da vírgula).
+
             let icon = expand(icon.trim().trim_matches('"'));
             let Some(exe_end) = icon.to_lowercase().find(".exe") else { continue };
             let path = &icon[..exe_end + 4];
@@ -551,10 +539,6 @@ fn discover_uninstall(out: &mut Vec<CatalogApp>) {
     }
 }
 
-/// Descoberta dos programas instalados (fechados inclusive): Menu Iniciar
-/// primeiro (nome do atalho), depois App Paths, depois o registro de
-/// instalados; deduplicado pelo caminho do exe. É a parte pesada — quem
-/// chama guarda em cache e só refaz de tempos em tempos.
 pub fn discover_installed(friendly_cache: &mut HashMap<String, Option<String>>) -> Vec<CatalogApp> {
     let mut out = Vec::new();
     discover_start_menu(&mut out);

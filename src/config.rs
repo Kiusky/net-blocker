@@ -2,17 +2,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-/// Programa que já foi aberto uma vez: fica guardado na lista mesmo
-/// fechado, com a escolha preservada.
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq)]
 pub struct Conhecido {
     pub nome: String,
     pub exe: String,
 }
 
-/// Um exe conhecido de um grupo aplicado. `escolha` presente = escolha
-/// explícita naquele exe (exceção ou bloqueio separado); ausente = segue
-/// a escolha do aplicativo.
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq)]
 pub struct ExeAplicado {
     pub exe: String,
@@ -20,19 +15,17 @@ pub struct ExeAplicado {
     pub escolha: Option<String>,
 }
 
-/// Fotografia de um grupo como foi aplicado: é o que o fundo instalado
-/// usa para garantir as regras sem depender do exe principal.
 #[derive(Serialize, Deserialize, Clone, Default, PartialEq)]
 pub struct GrupoAplicado {
     pub chave: String,
     pub nome: String,
-    /// Nome interno do serviço do Windows, quando o grupo é um serviço.
+
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub servico: Option<String>,
-    /// Exe principal (do serviço ou do aplicativo).
+
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exe: Option<String>,
-    /// "permitir" | "negar" | "padrao"
+
     pub escolha: String,
     #[serde(default)]
     pub exes: Vec<ExeAplicado>,
@@ -48,31 +41,24 @@ pub struct Config {
     pub escolhas: HashMap<String, String>,
     #[serde(default)]
     pub conhecidos: Vec<Conhecido>,
-    /// Grupos como aplicados. Vazio antes da primeira aplicação: a
-    /// migração monta os grupos a partir de `escolhas`.
+
     #[serde(default)]
     pub grupos: Vec<GrupoAplicado>,
-    /// Língua escolhida no seletor ("en", "pt", ...). Ausente na
-    /// primeira abertura: a janela abre na língua do Windows.
+
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub idioma: Option<String>,
 }
 
-/// Pedido que a janela manda para o ajudante elevado. Só duas ações,
-/// nenhum comando livre: aplicar esta configuração ou remover tudo.
 #[derive(Serialize, Deserialize, Clone)]
 pub struct ApplyRequest {
-    /// "aplicar" | "remover"
+
     pub acao: String,
     pub config: Config,
-    /// Língua da janela, para as mensagens do ajudante saírem nela.
+
     #[serde(default)]
     pub idioma: Option<String>,
 }
 
-/// Tamanho/posição da janela como ele deixou (pixels da tela) e se
-/// estava maximizada. Guardado no registro do usuário pela janela,
-/// sem depender do exe nem do fundo instalado.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct WindowGeometry {
     pub x: i32,
@@ -82,13 +68,9 @@ pub struct WindowGeometry {
     pub maximized: bool,
 }
 
-/// Encaixa a geometria lembrada na área útil da tela atual: tamanho
-/// entre o mínimo e a tela, janela inteira visível. Se a tela mudou
-/// (monitor saiu, resolução menor), ela volta para dentro em vez de
-/// abrir fora ou cortada.
 pub fn fit_window_geometry(
     geo: WindowGeometry,
-    work: (i32, i32, i32, i32), // left, top, right, bottom
+    work: (i32, i32, i32, i32),
     min_w: i32,
     min_h: i32,
 ) -> WindowGeometry {
@@ -101,10 +83,6 @@ pub fn fit_window_geometry(
     WindowGeometry { x, y, w, h, maximized: geo.maximized }
 }
 
-/// Pasta da configuração local dentro do Windows, na pasta do usuário
-/// (%LOCALAPPDATA%\NET Blocker): nada solto ao lado do exe, e funciona
-/// igual se a pasta do exe for somente leitura. A configuração
-/// protegida do fundo continua em %ProgramData%\NET Blocker.
 pub fn local_config_dir() -> PathBuf {
     for var in ["LOCALAPPDATA", "APPDATA"] {
         if let Some(base) = std::env::var_os(var).filter(|v| !v.is_empty()) {
@@ -118,8 +96,6 @@ pub fn config_path() -> PathBuf {
     local_config_dir().join("config.json")
 }
 
-/// Onde a configuração local ficava nas versões antigas (solto ao
-/// lado do exe). Só é lido para migrar; nunca mais é criado.
 pub fn legacy_config_path() -> PathBuf {
     let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("NETBlocker.exe"));
     let dir = exe.parent().map(|p| p.to_path_buf()).unwrap_or_default();
@@ -130,8 +106,6 @@ pub fn error_log_path() -> PathBuf {
     local_config_dir().join("NETBlocker-erro.log")
 }
 
-/// Log de falha catastrófica na pasta do usuário; ao lado do exe só
-/// como último recurso, se nem a pasta do usuário der para gravar.
 pub fn write_error_log(text: &str) -> Option<PathBuf> {
     let primary = error_log_path();
     if let Some(dir) = primary.parent() {
@@ -151,12 +125,6 @@ pub fn load_from(path: &Path) -> Option<Config> {
     serde_json::from_str(&text).ok()
 }
 
-/// Carrega a configuração local migrando o NETBlocker.json antigo ao
-/// lado do exe, se ele ainda estiver lá: grava na pasta do usuário e
-/// só então apaga o arquivo solto. Se os dois existirem, funde sem
-/// perder adicionados/conhecidos (a nova vence nas escolhas). Se a
-/// migração não der para gravar/apagar (pasta somente leitura), o
-/// programa funciona igual e tenta de novo na próxima abertura.
 fn load_migrating(new_path: &Path, legacy_path: &Path) -> Config {
     let current = load_from(new_path);
     let legacy = if legacy_path != new_path {
@@ -187,8 +155,6 @@ pub fn load() -> Config {
     load_migrating(&config_path(), &legacy_config_path())
 }
 
-/// Grava atomicamente: escreve num temporário ao lado e troca pelo
-/// destino de uma vez, para nunca deixar configuração pela metade.
 pub fn save_to(path: &Path, cfg: &Config) -> std::io::Result<()> {
     let text = serde_json::to_string_pretty(cfg)
         .map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
@@ -233,9 +199,6 @@ pub fn save(cfg: &Config) {
     let _ = save_to(&config_path(), cfg);
 }
 
-/// Funde a configuração protegida (a que vale, gravada ao aplicar) com a
-/// local (adicionados e conhecidos novos):
-/// escolhas e grupos da protegida vencem; adicionados e conhecidos unem.
 pub fn merge_configs(protected: Config, local: Config) -> Config {
     let mut out = protected;
     for a in local.adicionados {
@@ -248,13 +211,12 @@ pub fn merge_configs(protected: Config, local: Config) -> Config {
             out.conhecidos.push(c);
         }
     }
-    // A língua é escolha da pessoa na janela: a local vence a
-    // protegida (que só guarda a da última aplicação).
+
     if local.idioma.is_some() {
         out.idioma = local.idioma.clone();
     }
     if out.grupos.is_empty() && out.escolhas.is_empty() {
-        // Nada aplicado ainda: as escolhas locais são o ponto de partida.
+
         out.escolhas = local.escolhas;
         out.grupos = local.grupos;
     }
@@ -299,7 +261,7 @@ mod tests {
 
     #[test]
     fn legacy_config_migrates_without_loss() {
-        // Formato antigo: adicionados, escolhas, conhecidos.
+
         let legacy = r#"{
             "adicionados": ["C:\\Games\\jogo.exe"],
             "escolhas": {"app:c:\\ff|firefox": "negar", "svc:dnscache": "permitir"},
@@ -343,7 +305,7 @@ mod tests {
 
     #[test]
     fn window_geometry_comes_back_when_screen_shrinks() {
-        // Estava num monitor grande à direita; a tela agora é menor.
+
         let geo = WindowGeometry { x: 2400, y: 300, w: 1600, h: 1000, maximized: true };
         let fitted = fit_window_geometry(geo, (0, 0, 1366, 728), crate::layout::MIN_WINDOW_W, crate::layout::MIN_WINDOW_H);
         assert_eq!((fitted.x, fitted.y), (0, 0));
@@ -363,8 +325,7 @@ mod tests {
 
     #[test]
     fn window_geometry_remembers_small_size() {
-        // Ele deixou a janela pequena de propósito: reabre pequena,
-        // sem voltar para um tamanho grande.
+
         let geo = WindowGeometry { x: 300, y: 200, w: 440, h: 320, maximized: false };
         let fitted = fit_window_geometry(geo, (0, 0, 1920, 1040), crate::layout::MIN_WINDOW_W, crate::layout::MIN_WINDOW_H);
         assert_eq!(fitted, geo);
@@ -401,7 +362,7 @@ mod tests {
         assert_eq!(loaded.adicionados.len(), 1);
         assert_eq!(loaded.escolhas.get("app:x").unwrap(), "negar");
         assert_eq!(loaded.conhecidos.len(), 1);
-        // Migrou para a pasta do usuário e o solto sumiu.
+
         assert!(new_path.is_file());
         assert!(!legacy.exists());
         let _ = std::fs::remove_dir_all(&dir);
