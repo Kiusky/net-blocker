@@ -1,0 +1,26 @@
+1 ICON "resources/net-blocker.ico"
+
+1 VERSIONINFO
+FILEVERSION 1,0,0,0
+PRODUCTVERSION 1,0,0,0
+FILEOS 0x40004
+FILETYPE 0x1
+{
+    BLOCK "StringFileInfo"
+    {
+        BLOCK "041604b0"
+        {
+            VALUE "CompanyName", "Kiusky"
+            VALUE "FileDescription", "NET Blocker - bloqueador simples de internet por programa"
+            VALUE "FileVersion", "1.0.0.0"
+            VALUE "InternalName", "NETBlocker"
+            VALUE "OriginalFilename", "NETBlocker.exe"
+            VALUE "ProductName", "NET Blocker"
+            VALUE "ProductVersion", "1.0.0.0"
+        }
+    }
+    BLOCK "VarFileInfo"
+    {
+        VALUE "Translation", 0x416, 1200
+    }
+}
