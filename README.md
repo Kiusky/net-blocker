@@ -1,10 +1,33 @@
 # NET Blocker
 
+[![Platform](https://img.shields.io/badge/platform-Windows%2064--bit-blue)](#)
+
+> **Languages / Idiomas:** [English](#english) · [Portugues](#portugues)
+
+---
+
+## Index
+
+- [English](#english)
+  - [What it does](#what-it-does)
+  - [What it does not do](#what-it-does-not-do)
+  - [How to use](#how-to-use)
+  - [Limitations](#limitations)
+  - [Building from source](#building-from-source)
+- [Portugues](#portugues)
+  - [O que ele faz](#o-que-ele-faz)
+  - [O que ele nao faz](#o-que-ele-nao-faz)
+  - [Como usar](#como-usar)
+  - [Limitacoes](#limitacoes)
+  - [Compilando do codigo-fonte](#compilando-do-codigo-fonte)
+
+---
+
+# English
+
 A very simple internet blocker for Windows, written in native Rust.
 No graphs, no bandwidth limiter, no priorities, no quotas, no traffic
 history — just the blocker.
-
-![Platform](https://img.shields.io/badge/platform-Windows%2064--bit-blue)
 
 ## What it does
 
@@ -82,98 +105,3 @@ version info).
 ```sh
 rustup target add x86_64-pc-windows-gnu
 cargo build --release --target x86_64-pc-windows-gnu
-```
-
-The exe lands in `target/x86_64-pc-windows-gnu/release/NETBlocker.exe`.
-Run the tests with `cargo test`.
-
----
-
-# NET Blocker (Português)
-
-Um bloqueador de internet bem simples para Windows, feito em Rust
-nativo. Sem gráficos, sem limitador de banda, sem prioridades, sem
-cotas, sem histórico de tráfego — só o bloqueador.
-
-## O que ele faz
-
-- Identifica tudo: aplicativos, serviços do Windows e processos,
-  rodando ou fechados (fechado/parado em cinza, com 0 processos), cada
-  um com seu ícone real e a contagem de processos. Expanda um aplicativo
-  para ver os processos separados dele.
-- A busca, centralizada na barra de baixo, filtra por aplicativo,
-  serviço ou nome do exe. O **Adicionar**, no topo, escolhe um
-  programa que nunca foi aberto.
-- 10 línguas — English, Português, Español, Русский, Deutsch,
-  Français, Italiano, 日本語, 한국어, 中文 — trocáveis no topo da
-  janela, na hora, e a escolha fica guardada. Na primeira abertura,
-  abre na língua do Windows.
-- Três escolhas, para o aplicativo inteiro ou para um processo
-  separado: **Permitir**, **Negar** e **Padrão**.
-  - *Negar* bloqueia só a internet; a rede de casa continua passando.
-  - *Padrão* deixa passar sem perguntar. Sem janelinha pipocando.
-  - *Permitir* fica guardado permanentemente.
-- Nada muda até clicar em **Aplicar**, e antes sempre aparece o aviso:
-  as configurações serão permanentes, reiniciar o PC não muda, e para
-  desfazer é preciso abrir o NET Blocker novamente e colocar como
-  Padrão.
-- Ao aplicar, o Windows pede confirmação de administrador. Na primeira
-  vez, um fundo pequeno é instalado dentro do Windows, separado do
-  exe — fechar a janela, reiniciar o PC ou apagar o exe não desfaz
-  nada. O exe só volta para mudar alguma coisa.
-- O botão **Padrão** volta tudo ao padrão (com confirmação Sim/Não):
-  depois do Aplicar, todas as regras e o fundo são removidos.
-
-## O que ele não faz
-
-Sem limitador de banda, sem prioridades, sem cotas, sem gráficos nem
-histórico de tráfego, sem ícone na bandeja, sem janelinha perguntando
-sobre programa novo, sem driver, sem telemetria. Um exe nativo pequeno
-(~1,2 MB), sem instalador.
-
-## Como usar
-
-1. Baixe o `NET-Blocker-1.0.zip` na página de releases e extraia.
-2. Abra o `NETBlocker.exe`.
-3. Ache o programa (lista, busca ou Adicionar) e marque **Negar**,
-   **Permitir** ou deixe em **Padrão**.
-4. Clique em **Aplicar**, confirme o aviso e aceite a permissão de
-   administrador do Windows.
-5. Para desfazer: volte o item para **Padrão** e aplique — ou use o
-   botão **Padrão** para remover tudo de uma vez.
-
-Requisitos: Windows 64 bits e permissão de administrador ao aplicar.
-
-> O exe ainda não tem assinatura digital, então o SmartScreen do
-> Windows ou o seu antivírus podem avisar na primeira abertura ("O
-> Windows protegeu o computador"). Isso é esperado em programa sem
-> assinatura: se você baixou da release oficial, clique em "Mais
-> informações" → "Executar assim mesmo". Nunca desligue o antivírus
-> por causa disso.
-
-## Limitações
-
-- O bloqueio é por arquivo executável, sem driver. Processos do mesmo
-  arquivo andam juntos; um exe diferente do mesmo aplicativo pode ter
-  escolha separada.
-- Programa que pede para outro programa, proxy ou serviço do Windows
-  buscar por ele pode escapar do bloqueio.
-- Nome de site (DNS) resolvido pelo serviço do Windows pode continuar
-  resolvendo; o acesso ao site em si é bloqueado.
-- Conexão já aberta na hora de aplicar pode levar um instante para cair.
-- Programa portátil nunca aberto nem adicionado não aparece fechado;
-  use o Adicionar. Depois de aberto uma vez, fica guardado na lista.
-
-## Compilando do código-fonte
-
-Você precisa do [Rust](https://rustup.rs) e do compilador de recursos
-do MinGW-w64 (`x86_64-w64-mingw32-windres`, usado pelo `build.rs` para
-embutir o ícone e as informações de versão).
-
-```sh
-rustup target add x86_64-pc-windows-gnu
-cargo build --release --target x86_64-pc-windows-gnu
-```
-
-O exe fica em `target/x86_64-pc-windows-gnu/release/NETBlocker.exe`.
-Rode os testes com `cargo test`.
