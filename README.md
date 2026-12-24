@@ -1,20 +1,50 @@
-# NET Blocker v1.0
+<div align="center">
+  <img src="https://github.com/Kiusky/net-blocker/blob/main/resources/net-blocker.ico?raw=true" alt="NET Blocker" width="96" height="96">
+  <h1>NET Blocker v1.0</h1>
+</div>
 
-## Index
+<div align="center">
 
-### English
-1. [What it does](#what-it-does)
-2. [What it does not do](#what-it-does-not-do)
-3. [How to use](#how-to-use)
-4. [Limitations](#limitations)
-5. [Building from source](#building-from-source)
+<table>
+  <tr>
+    <th align="center">English</th>
+    <th align="center">Portugues</th>
+  </tr>
+  <tr>
+    <td>1. <a href="#what-it-does">What it does</a></td>
+    <td>1. <a href="#o-que-ele-faz">O que ele faz</a></td>
+  </tr>
+  <tr>
+    <td>2. <a href="#what-it-does-not-do">What it does not do</a></td>
+    <td>2. <a href="#o-que-ele-nao-faz">O que ele nao faz</a></td>
+  </tr>
+  <tr>
+    <td>3. <a href="#how-to-use">How to use</a></td>
+    <td>3. <a href="#como-usar">Como usar</a></td>
+  </tr>
+  <tr>
+    <td>4. <a href="#limitations">Limitations</a></td>
+    <td>4. <a href="#limitacoes">Limitacoes</a></td>
+  </tr>
+  <tr>
+    <td>5. <a href="#building-from-source">Building from source</a></td>
+    <td>5. <a href="#compilando-do-codigo-fonte">Compilando do codigo-fonte</a></td>
+  </tr>
+</table>
 
-### Portugues
-1. [O que ele faz](#o-que-ele-faz)
-2. [O que ele nao faz](#o-que-ele-nao-faz)
-3. [Como usar](#como-usar)
-4. [Limitacoes](#limitacoes)
-5. [Compilando do codigo-fonte](#compilando-do-codigo-fonte)
+</div>
+
+<div align="center">
+
+<a href="https://github.com/Kiusky/net-blocker/releases/download/v1.0/NET-Blocker-1.0.zip">
+  <img src="https://img.shields.io/badge/⬇️_Baixar_Aplicativo-B91C1C?style=for-the-badge&logo=download&logoColor=white" alt="Download">
+</a>
+
+<a href="https://www.virustotal.com/gui/file/b6a4de0c6b0f7976f488142a42b1137ad2406af194adda02a3430e136d633a47">
+  <img src="https://img.shields.io/badge/VirusTotal-Check%20File-394eff?style=for-the-badge&logo=virustotal&logoColor=white" alt="VirusTotal">
+</a>
+
+</div>
 
 ---
 
