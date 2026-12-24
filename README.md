@@ -37,7 +37,7 @@
 <div align="center">
 
 <a href="https://github.com/Kiusky/net-blocker/releases/download/v1.0/NET-Blocker-1.0.zip">
-  <img src="https://img.shields.io/badge/⬇️_Baixar_Aplicativo-B91C1C?style=for-the-badge&logo=download&logoColor=white" alt="Download">
+  <img src="https://img.shields.io/badge/⬇️_Download_App-B91C1C?style=for-the-badge&logo=download&logoColor=white" alt="Download">
 </a>
 
 <a href="https://www.virustotal.com/gui/file/b6a4de0c6b0f7976f488142a42b1137ad2406af194adda02a3430e136d633a47">
