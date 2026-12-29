@@ -40,7 +40,7 @@
   <img src="https://img.shields.io/badge/⬇️_Download_App-B91C1C?style=for-the-badge&logo=download&logoColor=white" alt="Download">
 </a>
 
-<a href="https://www.virustotal.com/gui/file/b6a4de0c6b0f7976f488142a42b1137ad2406af194adda02a3430e136d633a47">
+<a href="https://www.virustotal.com/gui/file/1efbf0f2a003134f5e113fd8083adbd09f88bc6bb7c2b274c3ea174e1441ca14">
   <img src="https://img.shields.io/badge/VirusTotal-Check%20File-394eff?style=for-the-badge&logo=virustotal&logoColor=white" alt="VirusTotal">
 </a>
 
